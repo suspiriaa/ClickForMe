@@ -10,11 +10,18 @@ class UIActionSpec:
     padx: tuple[int, int] | None = None
 
 
+@dataclass(frozen=True)
+class HotkeyHint:
+    hotkey: str
+    label_key: str
+
+
 HOTKEY_BINDINGS: dict[str, str] = {
     "<f6>": "start_recording",
     "<f7>": "stop_recording",
     "<f8>": "toggle_playback",
     "<f9>": "clear_actions",
+    "<f10>": "toggle_pause_playback",
 }
 
 
@@ -22,6 +29,7 @@ PRIMARY_ACTION_SPECS: tuple[UIActionSpec, ...] = (
     UIActionSpec("btn_record", "start_recording", "Primary.TButton", "left", (0, 8)),
     UIActionSpec("btn_stop", "stop_recording", "Secondary.TButton", "left", (0, 8)),
     UIActionSpec("btn_play", "toggle_playback", "Primary.TButton", "left", (0, 8)),
+    UIActionSpec("btn_pause", "toggle_pause_playback", "Secondary.TButton", "left", (0, 8)),
     UIActionSpec("btn_clear", "clear_actions", "Danger.TButton", "left"),
 )
 
@@ -29,4 +37,13 @@ PRIMARY_ACTION_SPECS: tuple[UIActionSpec, ...] = (
 FILE_ACTION_SPECS: tuple[UIActionSpec, ...] = (
     UIActionSpec("btn_save", "save_actions_to_file", "Secondary.TButton", "right", (8, 0)),
     UIActionSpec("btn_load", "load_actions_from_file", "Secondary.TButton", "right"),
+)
+
+
+HOTKEY_HINTS: tuple[HotkeyHint, ...] = (
+    HotkeyHint("F6", "hotkey_record"),
+    HotkeyHint("F7", "hotkey_stop"),
+    HotkeyHint("F8", "hotkey_play"),
+    HotkeyHint("F9", "hotkey_clear"),
+    HotkeyHint("F10", "hotkey_pause"),
 )

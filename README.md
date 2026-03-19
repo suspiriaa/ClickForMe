@@ -42,6 +42,7 @@ Default hotkeys:
 - `F7` stops recording
 - `F8` starts or stops playback
 - `F9` clears the current recording
+- `F10` pauses or resumes playback
 
 ## Tests
 

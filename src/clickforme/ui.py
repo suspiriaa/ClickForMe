@@ -27,7 +27,7 @@ from .screen_utils import (
     get_virtual_bounds as detect_virtual_bounds,
     list_monitors as detect_monitors,
 )
-from .ui_actions import FILE_ACTION_SPECS, HOTKEY_BINDINGS, PRIMARY_ACTION_SPECS, UIActionSpec
+from .ui_actions import FILE_ACTION_SPECS, HOTKEY_BINDINGS, HOTKEY_HINTS, PRIMARY_ACTION_SPECS, UIActionSpec
 from .ui_selection import build_selection_text, delete_action, parse_delay_input, update_action_delay
 from .ui_storage import LOAD_EXCEPTIONS, load_actions, save_actions
 
@@ -219,16 +219,11 @@ class ClickForMeApp:
 
         shortcuts = ttk.Frame(main, style="App.TFrame")
         shortcuts.grid(row=1, column=0, sticky="ew", pady=(0, 14))
-        for hotkey, title in (
-            ("F6", self.tr("hotkey_record")),
-            ("F7", self.tr("hotkey_stop")),
-            ("F8", self.tr("hotkey_play")),
-            ("F9", self.tr("hotkey_clear")),
-        ):
+        for hint in HOTKEY_HINTS:
             item = ttk.Frame(shortcuts, style="Soft.TFrame", padding=12)
             item.pack(side="left", padx=(0, 10))
-            ttk.Label(item, text=hotkey, font=("Segoe UI Semibold", 15), background="#f3f7fb", foreground="#19384b").pack(anchor="w")
-            ttk.Label(item, text=title, font=("Segoe UI", 9), background="#f3f7fb", foreground="#5b6e7e").pack(anchor="w", pady=(2, 0))
+            ttk.Label(item, text=hint.hotkey, font=("Segoe UI Semibold", 15), background="#f3f7fb", foreground="#19384b").pack(anchor="w")
+            ttk.Label(item, text=self.tr(hint.label_key), font=("Segoe UI", 9), background="#f3f7fb", foreground="#5b6e7e").pack(anchor="w", pady=(2, 0))
 
         control_card = ttk.Frame(main, style="Card.TFrame", padding=16)
         control_card.grid(row=2, column=0, sticky="ew")
@@ -471,6 +466,7 @@ class ClickForMeApp:
                 "mode_ready": "window_state_ready",
                 "mode_recording": "window_state_recording",
                 "mode_playing": "window_state_playing",
+                "mode_paused": "window_state_paused",
                 "mode_error": "window_state_error",
             }
             self.update_window_title(state_map.get(mode_key, "window_state_ready"))
@@ -478,7 +474,9 @@ class ClickForMeApp:
         self.safe_ui(updater)
 
     def apply_mode_style(self) -> None:
-        if self.playing:
+        if self.player.paused:
+            self.set_mode("mode_paused", "#7a5c1b")
+        elif self.playing:
             self.set_mode("mode_playing", "#1d6e43")
         elif self.recording:
             self.set_mode("mode_recording", "#8b6b1f")
@@ -505,6 +503,11 @@ class ClickForMeApp:
 
     def set_playing_state(self, status_text: str, record_status_text: str) -> None:
         self.set_mode("mode_playing", "#1d6e43")
+        self.set_record_status_card(record_status_text)
+        self.set_status(status_text)
+
+    def set_paused_state(self, status_text: str, record_status_text: str) -> None:
+        self.set_mode("mode_paused", "#7a5c1b")
         self.set_record_status_card(record_status_text)
         self.set_status(status_text)
 
@@ -781,6 +784,27 @@ class ClickForMeApp:
         self.set_ready_state(
             status_text=self.tr("play_stopped"),
             record_status_text=self.tr("stat_record_stopped"),
+        )
+
+    def toggle_pause_playback(self) -> None:
+        if not self.playing:
+            self.set_status(self.tr("play_pause_missing"), error=True)
+            return
+        if self.player.paused:
+            if not self.player.resume():
+                self.set_status(self.tr("play_pause_missing"), error=True)
+                return
+            self.set_playing_state(
+                self.tr("play_resumed"),
+                self.tr("stat_record_playing"),
+            )
+            return
+        if not self.player.pause():
+            self.set_status(self.tr("play_pause_missing"), error=True)
+            return
+        self.set_paused_state(
+            self.tr("play_paused"),
+            self.tr("stat_record_paused"),
         )
 
     def handle_player_status(self, action: RecordedAction, x: int, y: int) -> None:

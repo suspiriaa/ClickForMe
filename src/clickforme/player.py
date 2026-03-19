@@ -30,7 +30,9 @@ class Player:
         self.primary_suffix = primary_suffix
         self.thread: threading.Thread | None = None
         self.stop_event = threading.Event()
+        self.pause_event = threading.Event()
         self.playing = False
+        self.paused = False
 
     def play(
         self,
@@ -44,7 +46,9 @@ class Player:
         if self.playing:
             return
         self.playing = True
+        self.paused = False
         self.stop_event.clear()
+        self.pause_event.clear()
         self.thread = threading.Thread(
             target=self._play_actions,
             args=(list(actions), loop, human_like, jitter),
@@ -52,10 +56,26 @@ class Player:
         )
         self.thread.start()
 
+    def pause(self) -> bool:
+        if not self.playing or self.paused:
+            return False
+        self.paused = True
+        self.pause_event.set()
+        return True
+
+    def resume(self) -> bool:
+        if not self.playing or not self.paused:
+            return False
+        self.paused = False
+        self.pause_event.clear()
+        return True
+
     def stop(self) -> None:
         """Stop playback and release resources."""
         self.stop_event.set()
+        self.pause_event.clear()
         self.playing = False
+        self.paused = False
 
     def _play_actions(
         self,
@@ -71,9 +91,11 @@ class Player:
                 for action in actions:
                     if self.stop_event.is_set():
                         break
+                    self._wait_if_paused()
                     self._sleep_with_cancel(action.delay)
                     if self.stop_event.is_set():
                         break
+                    self._wait_if_paused()
                     target_x, target_y = resolve_playback_target(action, monitors)
                     virtual_left, virtual_top, virtual_width, virtual_height = get_virtual_bounds()
                     click_x = self._apply_jitter(
@@ -96,7 +118,8 @@ class Player:
                         tween=pyautogui.easeInOutQuad,
                     )
                     if human_like:
-                        time.sleep(random.uniform(0.03, 0.08))
+                        self._sleep_with_cancel(random.uniform(0.03, 0.08))
+                    self._wait_if_paused()
                     pyautogui.click()
                     if self.on_status is not None:
                         self.on_status(action, click_x, click_y)
@@ -108,7 +131,9 @@ class Player:
                 self.on_error(exc)
         finally:
             self.playing = False
+            self.paused = False
             self.stop_event.set()
+            self.pause_event.clear()
             if self.on_finished is not None:
                 self.on_finished(completed_normally)
 
@@ -117,6 +142,13 @@ class Player:
         while time.perf_counter() < end_time:
             if self.stop_event.is_set():
                 return
+            if self.pause_event.is_set():
+                self._wait_if_paused()
+                end_time = time.perf_counter() + max(0.0, end_time - time.perf_counter())
+            time.sleep(0.02)
+
+    def _wait_if_paused(self) -> None:
+        while self.pause_event.is_set() and not self.stop_event.is_set():
             time.sleep(0.02)
 
     @staticmethod

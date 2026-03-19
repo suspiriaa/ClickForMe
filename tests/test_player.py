@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from clickforme.models import RecordedAction
+from clickforme import player as player_module
+from clickforme.player import Player
+
+
+def sample_action() -> RecordedAction:
+    return RecordedAction(
+        index=1,
+        recorded_x=100,
+        recorded_y=100,
+        delay=0.2,
+        monitor_device="DISPLAY1",
+        monitor_label="Display 1",
+        monitor_x_ratio=0.5,
+        monitor_y_ratio=0.5,
+        virtual_x_ratio=0.5,
+        virtual_y_ratio=0.5,
+    )
+
+
+def _wait_for(condition, timeout: float = 1.0) -> None:
+    deadline = time.perf_counter() + timeout
+    while time.perf_counter() < deadline:
+        if condition():
+            return
+        time.sleep(0.02)
+    raise AssertionError("Timed out waiting for condition.")
+
+
+def test_pause_blocks_click_until_resume() -> None:
+    clicks: list[tuple[str, object]] = []
+    statuses: list[tuple[int, int]] = []
+    original_list_monitors = player_module.list_monitors
+    original_resolve_target = player_module.resolve_playback_target
+    original_get_virtual_bounds = player_module.get_virtual_bounds
+    original_move_to = player_module.pyautogui.moveTo
+    original_click = player_module.pyautogui.click
+    original_tween = player_module.pyautogui.easeInOutQuad
+
+    try:
+        player_module.list_monitors = lambda primary_suffix="Primary": []
+        player_module.resolve_playback_target = lambda action, monitors: (action.recorded_x, action.recorded_y)
+        player_module.get_virtual_bounds = lambda: (0, 0, 1920, 1080)
+        player_module.pyautogui.moveTo = lambda x, y, duration=0, tween=None: clicks.append(("move", (x, y, duration)))
+        player_module.pyautogui.click = lambda: clicks.append(("click", None))
+        player_module.pyautogui.easeInOutQuad = lambda value: value
+
+        player = Player(on_status=lambda action, x, y: statuses.append((x, y)))
+        player.play([sample_action()], loop=False, human_like=False, jitter=0.0)
+        assert player.pause() is True
+        time.sleep(0.3)
+        assert [item for item in clicks if item[0] == "click"] == []
+        assert statuses == []
+        assert player.resume() is True
+        _wait_for(lambda: any(item[0] == "click" for item in clicks))
+        _wait_for(lambda: not player.playing)
+        assert statuses == [(100, 100)]
+    finally:
+        player.stop()
+        player_module.list_monitors = original_list_monitors
+        player_module.resolve_playback_target = original_resolve_target
+        player_module.get_virtual_bounds = original_get_virtual_bounds
+        player_module.pyautogui.moveTo = original_move_to
+        player_module.pyautogui.click = original_click
+        player_module.pyautogui.easeInOutQuad = original_tween
+
+
+def run() -> None:
+    test_pause_blocks_click_until_resume()
+
+
+if __name__ == "__main__":
+    run()
