@@ -1,33 +1,23 @@
-import ctypes
 import json
-import os
 import queue
-import random
-import threading
 import time
 import tkinter as tk
 import webbrowser
-from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 import pyautogui
 from pynput import keyboard, mouse
 
+from .models import MonitorInfo, RecordedAction
+from .player import Player
+from .screen_utils import (
+    get_monitor_for_point as detect_monitor_for_point,
+    get_screen_size as detect_screen_size,
+    get_virtual_bounds as detect_virtual_bounds,
+    list_monitors as detect_monitors,
+)
 from .serializer import RecordingValidationError, load_recording_with_metadata, save_recording
-
-
-try:
-    ctypes.windll.user32.SetProcessDPIAware()
-except Exception:
-    pass
-
-
-MONITORINFOF_PRIMARY = 1
-SM_XVIRTUALSCREEN = 76
-SM_YVIRTUALSCREEN = 77
-SM_CXVIRTUALSCREEN = 78
-SM_CYVIRTUALSCREEN = 79
 LANGUAGE_OPTIONS = {
     "TR": "tr",
     "EN": "en",
@@ -46,51 +36,6 @@ APP_LOGO_PATH = PROJECT_ROOT / "logos" / "app-logo.png"
 HEADER_LOGO_PATH = PROJECT_ROOT / "logos" / "app-logo-header.png"
 HERO_BG = "#242934"
 HERO_BADGE_BG = "#313847"
-
-
-class RECT(ctypes.Structure):
-    _fields_ = [
-        ("left", ctypes.c_long),
-        ("top", ctypes.c_long),
-        ("right", ctypes.c_long),
-        ("bottom", ctypes.c_long),
-    ]
-
-
-class MONITORINFOEXW(ctypes.Structure):
-    _fields_ = [
-        ("cbSize", ctypes.c_ulong),
-        ("rcMonitor", RECT),
-        ("rcWork", RECT),
-        ("dwFlags", ctypes.c_ulong),
-        ("szDevice", ctypes.c_wchar * 32),
-    ]
-
-
-@dataclass
-class MonitorInfo:
-    device: str
-    label: str
-    left: int
-    top: int
-    width: int
-    height: int
-    is_primary: bool
-
-
-@dataclass
-class RecordedAction:
-    index: int
-    recorded_x: int
-    recorded_y: int
-    delay: float
-    monitor_device: str
-    monitor_label: str
-    monitor_x_ratio: float
-    monitor_y_ratio: float
-    virtual_x_ratio: float
-    virtual_y_ratio: float
-
 
 TRANSLATIONS = {
     "tr": {
@@ -884,8 +829,6 @@ class ClickForMeApp:
         self.record_screen_size = self.get_screen_size()
         self.mouse_listener: mouse.Listener | None = None
         self.hotkey_listener: keyboard.GlobalHotKeys | None = None
-        self.play_thread: threading.Thread | None = None
-        self.play_stop_event = threading.Event()
         self.refresh_queue: queue.Queue[object] = queue.Queue()
 
         self.tree: ttk.Treeview | None = None
@@ -897,9 +840,14 @@ class ClickForMeApp:
         self.human_status_value_label: ttk.Label | None = None
         self.logo_image: tk.PhotoImage | None = None
         self.header_logo_image: tk.PhotoImage | None = None
+        self.last_playback_error: str | None = None
 
-        self.playback_randomness = 2.0
-        self.playback_loop = True
+        self.player = Player(
+            on_status=self.handle_player_status,
+            on_error=self.handle_player_error,
+            on_finished=self.handle_player_finished,
+            primary_suffix=self.tr("monitor_primary"),
+        )
 
         self.status_var = tk.StringVar(value=self.tr("status_ready"))
         self.summary_var = tk.StringVar(value=self.tr("summary_empty"))
@@ -1221,6 +1169,7 @@ class ClickForMeApp:
         if new_language == self.language:
             return
         self.language = new_language
+        self.player.primary_suffix = self.tr("monitor_primary")
         self.status_var.set(self.tr("status_ready"))
         self.build_ui()
 
@@ -1297,60 +1246,16 @@ class ClickForMeApp:
             self.set_mode("mode_ready", "#254e68")
 
     def get_screen_size(self) -> tuple[int, int]:
-        user32 = ctypes.windll.user32
-        return user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+        return detect_screen_size()
 
     def get_virtual_bounds(self) -> tuple[int, int, int, int]:
-        user32 = ctypes.windll.user32
-        return (
-            user32.GetSystemMetrics(SM_XVIRTUALSCREEN),
-            user32.GetSystemMetrics(SM_YVIRTUALSCREEN),
-            user32.GetSystemMetrics(SM_CXVIRTUALSCREEN),
-            user32.GetSystemMetrics(SM_CYVIRTUALSCREEN),
-        )
+        return detect_virtual_bounds()
 
     def get_monitors(self) -> list[MonitorInfo]:
-        monitors: list[MonitorInfo] = []
-        user32 = ctypes.windll.user32
-        proc_type = ctypes.WINFUNCTYPE(
-            ctypes.c_int,
-            ctypes.c_ulong,
-            ctypes.c_ulong,
-            ctypes.POINTER(RECT),
-            ctypes.c_double,
-        )
-
-        def callback(handle, _hdc, _rect, _lparam):
-            info = MONITORINFOEXW()
-            info.cbSize = ctypes.sizeof(MONITORINFOEXW)
-            user32.GetMonitorInfoW(handle, ctypes.byref(info))
-            width = info.rcMonitor.right - info.rcMonitor.left
-            height = info.rcMonitor.bottom - info.rcMonitor.top
-            label = info.szDevice
-            if info.dwFlags & MONITORINFOF_PRIMARY:
-                label = f"{label} / {self.tr('monitor_primary')}"
-            monitors.append(
-                MonitorInfo(
-                    info.szDevice,
-                    label,
-                    info.rcMonitor.left,
-                    info.rcMonitor.top,
-                    width,
-                    height,
-                    bool(info.dwFlags & MONITORINFOF_PRIMARY),
-                )
-            )
-            return 1
-
-        user32.EnumDisplayMonitors(0, 0, proc_type(callback), 0)
-        monitors.sort(key=lambda monitor: (monitor.left, monitor.top))
-        return monitors
+        return detect_monitors(primary_suffix=self.tr("monitor_primary"))
 
     def get_monitor_for_point(self, x: int, y: int) -> MonitorInfo | None:
-        for monitor in self.get_monitors():
-            if monitor.left <= x < monitor.left + monitor.width and monitor.top <= y < monitor.top + monitor.height:
-                return monitor
-        return None
+        return detect_monitor_for_point(x, y, primary_suffix=self.tr("monitor_primary"))
 
     def monitor_summary_text(self) -> str:
         monitors = self.get_monitors()
@@ -1605,19 +1510,6 @@ class ClickForMeApp:
         self.refresh_tree()
         self.set_status(self.tr("load_success", count=len(self.actions)))
 
-    def resolve_playback_target(self, action: RecordedAction) -> tuple[int, int]:
-        for monitor in self.get_monitors():
-            if monitor.device == action.monitor_device:
-                return (
-                    monitor.left + int(action.monitor_x_ratio * monitor.width),
-                    monitor.top + int(action.monitor_y_ratio * monitor.height),
-                )
-        virtual_left, virtual_top, virtual_width, virtual_height = self.get_virtual_bounds()
-        return (
-            virtual_left + int(action.virtual_x_ratio * virtual_width),
-            virtual_top + int(action.virtual_y_ratio * virtual_height),
-        )
-
     def toggle_playback(self) -> None:
         if self.playing:
             self.stop_playback()
@@ -1630,90 +1522,55 @@ class ClickForMeApp:
                 self.tr("no_recording_error"),
             )
             return
-        self.playback_randomness = max(0.0, self.random_var.get()) if self.human_var.get() else 0.0
-        self.playback_loop = self.loop_var.get()
+        self.player.primary_suffix = self.tr("monitor_primary")
+        self.last_playback_error = None
         self.playing = True
-        self.play_stop_event.clear()
-        self.play_thread = threading.Thread(target=self.play_actions, daemon=True)
-        self.play_thread.start()
+        self.player.play(
+            self.actions,
+            loop=self.loop_var.get(),
+            human_like=self.human_var.get(),
+            jitter=max(0.0, self.random_var.get()) if self.human_var.get() else 0.0,
+        )
         self.set_mode("mode_playing", "#1d6e43")
         self.set_record_status_card(self.tr("stat_record_playing"))
         self.set_status(self.tr("play_started"))
 
     def stop_playback(self) -> None:
-        self.play_stop_event.set()
+        self.player.stop()
         self.playing = False
         self.set_mode("mode_ready", "#254e68")
         self.set_record_status_card(self.tr("stat_record_stopped"))
         self.set_status(self.tr("play_stopped"))
 
-    def play_actions(self) -> None:
-        completed_normally = False
-        try:
-            while not self.play_stop_event.is_set():
-                for action in self.actions:
-                    if self.play_stop_event.is_set():
-                        break
-                    self.sleep_with_cancel(action.delay)
-                    if self.play_stop_event.is_set():
-                        break
-                    target_x, target_y = self.resolve_playback_target(action)
-                    virtual_left, virtual_top, virtual_width, virtual_height = self.get_virtual_bounds()
-                    human_x = self.apply_jitter(
-                        target_x,
-                        virtual_left,
-                        virtual_left + virtual_width - 1,
-                        self.playback_randomness,
-                    )
-                    human_y = self.apply_jitter(
-                        target_y,
-                        virtual_top,
-                        virtual_top + virtual_height - 1,
-                        self.playback_randomness,
-                    )
-                    move_duration = random.uniform(0.08, 0.22) if self.human_var.get() else 0
-                    pyautogui.moveTo(
-                        human_x,
-                        human_y,
-                        duration=move_duration,
-                        tween=pyautogui.easeInOutQuad,
-                    )
-                    if self.human_var.get():
-                        time.sleep(random.uniform(0.03, 0.08))
-                    pyautogui.click()
-                    self.set_status(self.tr("play_running", index=action.index, x=human_x, y=human_y))
-                if not self.playback_loop:
-                    completed_normally = not self.play_stop_event.is_set()
-                    break
-        except Exception as exc:
-            self.set_mode("mode_error", "#8b2740")
-            action_detail = f"#{action.index}" if 'action' in locals() else "unknown"
-            error_message = f"{type(exc).__name__} during playback at action {action_detail}: {exc}"
-            self.set_status(self.tr("play_error", error=error_message), error=True)
-            self.safe_ui(messagebox.showerror, self.tr("play_error_title"), error_message)
-        finally:
+    def handle_player_status(self, action: RecordedAction, x: int, y: int) -> None:
+        self.set_status(self.tr("play_running", index=action.index, x=x, y=y))
+
+    def handle_player_error(self, exc: Exception) -> None:
+        def show_error() -> None:
             self.playing = False
-            self.play_stop_event.set()
+            self.set_mode("mode_error", "#8b2740")
+            error_message = f"{type(exc).__name__}: {exc}"
+            self.last_playback_error = error_message
+            self.set_status(self.tr("play_error", error=error_message), error=True)
+            messagebox.showerror(self.tr("play_error_title"), error_message)
+
+        self.safe_ui(show_error)
+
+    def handle_player_finished(self, completed_normally: bool) -> None:
+        def finish() -> None:
+            self.playing = False
+            if self.last_playback_error is not None:
+                return
             self.set_mode("mode_ready", "#254e68")
             if completed_normally and self.actions:
                 self.set_record_status_card(self.tr("stat_record_recorded"))
                 self.set_status(self.tr("play_done"))
 
-    def sleep_with_cancel(self, seconds: float) -> None:
-        end_time = time.perf_counter() + seconds
-        while time.perf_counter() < end_time:
-            if self.play_stop_event.is_set():
-                return
-            time.sleep(0.02)
-
-    def apply_jitter(self, value: int, minimum: int, maximum: int, jitter: float) -> int:
-        if jitter > 0:
-            value += random.uniform(-jitter, jitter)
-        return int(min(max(value, minimum), maximum))
+        self.safe_ui(finish)
 
     def on_close(self) -> None:
         self.recording = False
-        self.play_stop_event.set()
+        self.player.stop()
         if self.mouse_listener is not None:
             self.mouse_listener.stop()
         if self.hotkey_listener is not None:
