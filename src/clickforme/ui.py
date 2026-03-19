@@ -91,6 +91,7 @@ class ClickForMeApp:
         self.start_hotkeys()
         self.process_refresh_queue()
         self.root.bind_all("<KeyPress>", self.on_window_key_press)
+        self.root.bind_all("<KeyRelease>", self.on_window_key_release)
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
     def tr(self, key: str, **kwargs) -> str:
@@ -399,6 +400,12 @@ class ClickForMeApp:
         if not key_name:
             return
         self.recorder.record_key_event(key_name)
+
+    def on_window_key_release(self, event) -> None:
+        key_name = (event.keysym or event.char or "").strip()
+        if not key_name:
+            return
+        self.recorder.release_key_event(key_name)
 
     def open_link(self, url: str) -> None:
         if not url:

@@ -41,6 +41,7 @@ class Recorder:
         self.pending_timer: threading.Timer | None = None
         self.lock = threading.Lock()
         self.keyboard_listener: keyboard.Listener | None = None
+        self.pressed_keys: set[str] = set()
 
     def start(self) -> None:
         """Start listening for mouse button presses."""
@@ -50,8 +51,9 @@ class Recorder:
         self.last_action_time = time.perf_counter()
         self.pending_action = None
         self.pending_action_end_time = 0.0
+        self.pressed_keys.clear()
         self.input_backend.start(self.handle_backend_click, self.handle_backend_scroll, on_input=self.on_input)
-        self.keyboard_listener = keyboard.Listener(on_press=self.handle_keyboard_press)
+        self.keyboard_listener = keyboard.Listener(on_press=self.handle_keyboard_press, on_release=self.handle_keyboard_release)
         self.keyboard_listener.start()
 
     def stop(self) -> None:
@@ -62,6 +64,7 @@ class Recorder:
         if self.keyboard_listener is not None:
             self.keyboard_listener.stop()
             self.keyboard_listener = None
+        self.pressed_keys.clear()
 
     def handle_backend_click(self, event: MouseClickEvent) -> None:
         if not self.recording or not event.pressed:
@@ -103,12 +106,19 @@ class Recorder:
     def handle_keyboard_press(self, key: object) -> None:
         self.record_key_event(self._normalize_key_name(key))
 
+    def handle_keyboard_release(self, key: object) -> None:
+        self.release_key_event(self._normalize_key_name(key))
+
     def record_key_event(self, key_name: str | None) -> None:
         if not self.recording:
             return
         normalized_key_name = (key_name or "").strip().lower()
         if not normalized_key_name or normalized_key_name in self.IGNORED_KEYS:
             return
+        with self.lock:
+            if normalized_key_name in self.pressed_keys:
+                return
+            self.pressed_keys.add(normalized_key_name)
         if self.on_input is not None:
             self.on_input(f"key:{normalized_key_name}")
         with self.lock:
@@ -126,6 +136,13 @@ class Recorder:
             action.virtual_x_ratio = 0.0
             action.virtual_y_ratio = 0.0
             self.on_action(action)
+
+    def release_key_event(self, key_name: str | None) -> None:
+        normalized_key_name = (key_name or "").strip().lower()
+        if not normalized_key_name:
+            return
+        with self.lock:
+            self.pressed_keys.discard(normalized_key_name)
 
     def _build_action(self, x: int, y: int, click_button: str, delay: float) -> RecordedAction:
         monitor = get_monitor_for_point(x, y, primary_suffix=self.primary_suffix)

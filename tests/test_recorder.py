@@ -45,6 +45,7 @@ def run() -> None:
     test_recorder_merges_double_clicks()
     test_recorder_captures_scroll_action()
     test_recorder_captures_keyboard_action()
+    test_recorder_ignores_key_repeat_until_release()
 
 
 if __name__ == "__main__":
@@ -89,3 +90,19 @@ def test_recorder_captures_keyboard_action() -> None:
     assert len(recorded) == 1
     assert recorded[0].action_type == "key_press"
     assert recorded[0].key_name == "a"
+
+
+def test_recorder_ignores_key_repeat_until_release() -> None:
+    recorded = []
+    recorder = Recorder(recorded.append)
+    recorder.recording = True
+    recorder.last_action_time = time.perf_counter() - 1
+
+    recorder.record_key_event("a")
+    recorder.record_key_event("a")
+    recorder.record_key_event("a")
+    assert len(recorded) == 1
+
+    recorder.release_key_event("a")
+    recorder.record_key_event("a")
+    assert len(recorded) == 2
