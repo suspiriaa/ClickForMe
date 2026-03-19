@@ -8,12 +8,14 @@ Use this checklist before publishing the first public version of ClickForMe.
 - Validate editable delays in the UI
 - Verify proportional playback across different screen sizes
 - Verify playback behavior in multi-monitor environments
+- Verify language switching across all supported UI languages
 - Test optional human-like movement variation
 
 ## Repository Readiness
 
-- Review [README.md](/Users/ONUR/Documents/OYUN/ClickForMe/README.md) for accurate setup and usage steps
-- Confirm [LICENSE](/Users/ONUR/Documents/OYUN/ClickForMe/LICENSE) and [docs/license-note.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/license-note.md) are present
+- Review [README.md](../README.md) for accurate setup and usage steps
+- Confirm [LICENSE](../LICENSE) and [docs/license-note.md](license-note.md) are present
+- Review [docs/localization.md](localization.md) and [docs/project-organization.md](project-organization.md)
 - Add screenshots or a short demo GIF
 - Open starter GitHub issues from the roadmap
 - Add repository description and topics in GitHub settings

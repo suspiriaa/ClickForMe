@@ -15,6 +15,7 @@ Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/Click
 - Resolution-aware playback using proportional coordinates
 - Multi-monitor-aware action handling
 - Optional human-like click variation for less rigid movement
+- Built-in multi-language UI support with a translation catalog
 - Lightweight Tkinter-based desktop interface
 
 ## Installation
@@ -48,7 +49,10 @@ ClickForMe/
 |-- LICENSE
 |-- README.md
 |-- docs/
+|   |-- issues.md
+|   |-- localization.md
 |   |-- roadmap.md
+|   |-- smoke-test.md
 |   `-- license-note.md
 |-- logos/
 `-- src/
@@ -70,13 +74,14 @@ ClickForMe/
 - `player.py`: playback scheduling and click execution
 - `serializer.py`: save and load support for `.cfm.json`
 - `screen_utils.py`: monitor detection and coordinate conversion
-- `ui.py`: desktop interface orchestration
+- `ui.py`: desktop interface orchestration and translation catalog
 - `main.py`: future package entry point
 
 ## Roadmap
 
-See [docs/roadmap.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/roadmap.md) for MVP goals, post-MVP ideas, and starter issue suggestions.
-See [docs/issues.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/issues.md) for a ready-to-open issue backlog and [docs/smoke-test.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/smoke-test.md) for release-oriented manual test coverage.
+See [docs/roadmap.md](docs/roadmap.md) for MVP goals, post-MVP ideas, and starter issue suggestions.
+See [docs/issues.md](docs/issues.md) for a ready-to-open issue backlog and [docs/smoke-test.md](docs/smoke-test.md) for release-oriented manual test coverage.
+See [docs/localization.md](docs/localization.md) for translation maintenance and [docs/project-organization.md](docs/project-organization.md) for where future additions should live.
 
 ## GitHub Metadata
 
@@ -127,4 +132,4 @@ If you later want to support development:
 
 ## License
 
-This repository uses the MIT License. See [LICENSE](/Users/ONUR/Documents/OYUN/ClickForMe/LICENSE) and [docs/license-note.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/license-note.md).
+This repository uses the MIT License. See [LICENSE](LICENSE) and [docs/license-note.md](docs/license-note.md).

@@ -11,6 +11,7 @@ ClickForMe is a lightweight Windows utility for recording and replaying simple m
 - Save and load `.cfm.json` recording files
 - Resolution-aware and multi-monitor-aware playback
 - Optional human-like movement variation
+- Multi-language UI support with a maintainable translation catalog
 - Basic error handling and status feedback
 
 ## Post-MVP
@@ -25,7 +26,7 @@ ClickForMe is a lightweight Windows utility for recording and replaying simple m
 
 ## Nice-to-Have
 
-- Localization packs beyond the default languages
+- Additional localization packs and translation review passes
 - Drag-and-drop loading for recording files
 - Simple onboarding overlay for first-time users
 - Portable mode for running without installation
@@ -34,11 +35,11 @@ ClickForMe is a lightweight Windows utility for recording and replaying simple m
 
 1. Add unit tests for serializer and screen coordinate conversion
 2. Add JSON schema validation for `.cfm.json` recording files
-3. Improve playback status feedback and error handling
-4. Implement Windows tray icon support
-5. Add packaging metadata for Windows executable builds
-6. Add CI for linting and smoke tests
-7. Document contributor setup and release workflow
-8. Add drag-and-drop loading for recording files
-9. Add per-recording metadata such as title and notes
+3. Add localization QA checks and translation review workflow
+4. Improve playback status feedback and error handling
+5. Implement Windows tray icon support
+6. Add packaging metadata for Windows executable builds
+7. Add CI for linting and smoke tests
+8. Document contributor setup and release workflow
+9. Add drag-and-drop loading for recording files
 10. Add pause and resume support during playback

@@ -15,6 +15,13 @@ Use this checklist after meaningful UI or playback changes and before releases.
 - Confirm the default language and status text appear correctly
 - Confirm global hotkeys initialize without errors
 
+## Localization
+
+- Switch through all supported languages from the language selector
+- Confirm the app rebuilds the UI without crashing
+- Confirm key labels, buttons, and status text update correctly
+- Confirm untranslated or missing labels do not appear in the interface
+
 ## Recording
 
 - Press `F6` and confirm recording mode becomes active
@@ -46,3 +53,4 @@ Use this checklist after meaningful UI or playback changes and before releases.
 ## Current Automated Smoke Result
 
 - 2026-03-19: App startup smoke test passed by launching `ClickForMeApp`, running the Tkinter event loop briefly, and closing cleanly
+- 2026-03-19: Language-switch smoke test passed across all configured language options
