@@ -6,14 +6,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from clickforme.input_backends import MouseClickEvent
 from clickforme import recorder as recorder_module
 from clickforme.models import MonitorInfo
 from clickforme.recorder import Recorder
-
-
-class FakeButton:
-    def __init__(self, name: str) -> None:
-        self.name = name
 
 
 def test_recorder_merges_double_clicks() -> None:
@@ -31,16 +27,16 @@ def test_recorder_merges_double_clicks() -> None:
         recorder.recording = True
         recorder.last_action_time = time.perf_counter() - 1
 
-        recorder._on_mouse_click(100, 100, FakeButton("left"), True)
+        recorder.handle_backend_click(MouseClickEvent(100, 100, "left", "Button.left", True))
         time.sleep(0.05)
-        recorder._on_mouse_click(102, 101, FakeButton("left"), True)
+        recorder.handle_backend_click(MouseClickEvent(102, 101, "left", "Button.left", True))
         time.sleep(0.05)
 
         assert len(recorded) == 1
         assert recorded[0].click_button == "left"
         assert recorded[0].click_count == 2
     finally:
-        recorder.stop()
+        recorder._cancel_pending_timer()
         recorder_module.get_monitor_for_point = original_get_monitor_for_point
         recorder_module.get_virtual_bounds = original_get_virtual_bounds
 

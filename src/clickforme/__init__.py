@@ -2,6 +2,7 @@
 
 __all__ = [
     "i18n",
+    "input_backends",
     "models",
     "mouse_buttons",
     "recorder",

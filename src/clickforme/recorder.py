@@ -6,10 +6,8 @@ import threading
 import time
 from collections.abc import Callable
 
-from pynput import mouse
-
+from .input_backends import MouseClickEvent, MouseInputBackend, create_mouse_input_backend
 from .models import MonitorInfo, RecordedAction
-from .mouse_buttons import normalize_mouse_button
 from .screen_utils import get_monitor_for_point, get_virtual_bounds
 
 
@@ -24,15 +22,16 @@ class Recorder:
         on_action: Callable[[RecordedAction], None],
         *,
         on_input: Callable[[str], None] | None = None,
+        input_backend: MouseInputBackend | None = None,
         monitor_unknown_label: str = "Unknown",
         primary_suffix: str = "Primary",
     ) -> None:
         self.on_action = on_action
         self.on_input = on_input
+        self.input_backend = input_backend or create_mouse_input_backend()
         self.monitor_unknown_label = monitor_unknown_label
         self.primary_suffix = primary_suffix
         self.last_action_time = 0.0
-        self.listener: mouse.Listener | None = None
         self.recording = False
         self.pending_action: RecordedAction | None = None
         self.pending_action_end_time = 0.0
@@ -47,28 +46,24 @@ class Recorder:
         self.last_action_time = time.perf_counter()
         self.pending_action = None
         self.pending_action_end_time = 0.0
-        self.listener = mouse.Listener(on_click=self._on_mouse_click)
-        self.listener.start()
+        self.input_backend.start(self.handle_backend_click)
 
     def stop(self) -> None:
         """Stop and dispose recorder resources."""
         self.recording = False
         self._flush_pending_action()
-        if self.listener is not None:
-            self.listener.stop()
-            self.listener = None
+        self.input_backend.stop()
 
-    def _on_mouse_click(self, x: int, y: int, button, pressed: bool) -> None:
-        if not self.recording or not pressed:
+    def handle_backend_click(self, event: MouseClickEvent) -> None:
+        if not self.recording or not event.pressed:
             return
 
         now = time.perf_counter()
-        click_button = normalize_mouse_button(button)
         if self.on_input is not None:
-            self.on_input(click_button)
+            self.on_input(event.raw_button)
         with self.lock:
             if self.pending_action is not None:
-                if self._can_merge_click(self.pending_action, x, y, click_button, now):
+                if self._can_merge_click(self.pending_action, event.x, event.y, event.button_name, now):
                     self.pending_action.click_count += 1
                     self.pending_action_end_time = now
                     self._cancel_pending_timer()
@@ -77,7 +72,7 @@ class Recorder:
                 self._publish_pending_action_locked()
 
             delay = max(0.05, now - self.last_action_time)
-            self.pending_action = self._build_action(x, y, click_button, delay)
+            self.pending_action = self._build_action(event.x, event.y, event.button_name, delay)
             self.pending_action_end_time = now
             self.pending_timer = threading.Timer(self.DOUBLE_CLICK_INTERVAL, self._flush_pending_action)
             self.pending_timer.daemon = True
