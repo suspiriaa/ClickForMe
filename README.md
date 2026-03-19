@@ -8,6 +8,10 @@ Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/Click
 
 Current package version: `0.1.0`
 
+## Screenshot
+
+![ClickForMe main window](screenshots/ss-1.png)
+
 ## Features
 
 - Global hotkeys for starting, stopping, replaying, and clearing recordings
@@ -80,16 +84,20 @@ ClickForMe/
 |-- LICENSE
 |-- README.md
 |-- .github/
-|   `-- workflows/
-|       `-- ci.yml
+|   |-- workflows/
+|   |   `-- ci.yml
 |-- docs/
 |   |-- localization.md
 |   |-- roadmap.md
-|   |-- smoke-test.md
+|   |-- release-checklist.md
+|   |-- release-notes-v0.1.0.md
+|   `-- smoke-test.md
+|-- screenshots/
+|   `-- ss-1.png
 |-- logos/
 |-- tests/
 `-- src/
-    `-- clickforme/
+    |-- clickforme/
         |-- __init__.py
         |-- i18n.py
         |-- input_backends/
