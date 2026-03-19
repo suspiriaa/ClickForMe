@@ -136,13 +136,16 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
 .envrc
 .venv
+.venv/
 env/
 venv/
 ENV/
 env.bak/
 venv.bak/
+.python-version
 
 # Spyder project settings
 .spyderproject
@@ -190,6 +193,18 @@ cython_debug/
 
 # Ruff stuff:
 .ruff_cache/
+
+# Editor and OS noise
+.DS_Store
+*.swp
+*.swo
+*.tmp
+*.temp
+*.orig
+*.rej
+.idea/
+.vscode/
+*.code-workspace
 
 # PyPI configuration file
 .pypirc
