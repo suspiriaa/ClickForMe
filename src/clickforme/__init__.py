@@ -1,6 +1,7 @@
 """ClickForMe package."""
 
 __all__ = [
+    "i18n",
     "models",
     "recorder",
     "player",

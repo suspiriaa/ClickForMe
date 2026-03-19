@@ -72,6 +72,7 @@ ClickForMe/
 `-- src/
     `-- clickforme/
         |-- __init__.py
+        |-- i18n.py
         |-- main.py
         |-- models.py
         |-- player.py
@@ -88,7 +89,8 @@ ClickForMe/
 - `player.py`: playback scheduling and click execution
 - `serializer.py`: save and load support for `.cfm.json`
 - `screen_utils.py`: monitor detection and coordinate conversion
-- `ui.py`: desktop interface orchestration and translation catalog
+- `i18n.py`: translation catalog, language options, and UI copy helpers
+- `ui.py`: desktop interface orchestration
 - `main.py`: future package entry point
 
 ## Roadmap
