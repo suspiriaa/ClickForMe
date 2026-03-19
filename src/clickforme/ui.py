@@ -322,37 +322,28 @@ class ClickForMeApp:
 
         support_card = ttk.LabelFrame(info_panel, text=self.tr("support_title"), padding=10)
         support_card.pack(fill="x")
-        ttk.Label(
-            support_card,
-            text=self.tr("free_note"),
-            background="#ffffff",
-            justify="left",
-            wraplength=420,
-        ).pack(anchor="w")
         support_actions = ttk.Frame(support_card, style="Card.TFrame")
-        support_actions.pack(anchor="w", pady=(10, 0))
+        support_actions.pack(anchor="w")
         ttk.Button(
             support_actions,
             text=self.tr("btn_repo"),
             command=lambda: self.open_link(REPOSITORY_URL),
             style="Secondary.TButton",
         ).pack(side="left", padx=(0, 8))
-        ttk.Button(
-            support_actions,
-            text=self.tr("btn_patreon"),
-            command=lambda: self.open_link(PATREON_URL),
-            style="Secondary.TButton",
-        ).pack(side="left", padx=(0, 8))
-        ttk.Button(
-            support_actions,
-            text=self.tr("btn_support"),
-            command=lambda: self.open_link(BUY_ME_A_COFFEE_URL),
-            style="Secondary.TButton",
-        ).pack(side="left")
-
-        footer = ttk.Frame(main, style="Soft.TFrame", padding=10)
-        footer.grid(row=4, column=0, sticky="ew", pady=(12, 0))
-        ttk.Label(footer, text=self.tr("footer_note"), background="#f3f7fb", foreground="#5b6e7e").pack(anchor="w")
+        if PATREON_URL:
+            ttk.Button(
+                support_actions,
+                text=self.tr("btn_patreon"),
+                command=lambda: self.open_link(PATREON_URL),
+                style="Secondary.TButton",
+            ).pack(side="left", padx=(0, 8))
+        if BUY_ME_A_COFFEE_URL:
+            ttk.Button(
+                support_actions,
+                text=self.tr("btn_support"),
+                command=lambda: self.open_link(BUY_ME_A_COFFEE_URL),
+                style="Secondary.TButton",
+            ).pack(side="left")
 
         self.apply_mode_style()
         self.refresh_summary()

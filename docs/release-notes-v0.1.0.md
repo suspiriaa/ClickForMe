@@ -1,6 +1,6 @@
 # ClickForMe v0.1.0
 
-Initial public release candidate for the ClickForMe desktop utility.
+Initial release for the ClickForMe desktop utility.
 
 ## Highlights
 
@@ -14,5 +14,5 @@ Initial public release candidate for the ClickForMe desktop utility.
 ## Notes
 
 - Standard mouse buttons, scroll, and common keyboard input are supported today
-- Vendor-specific HID-only mouse buttons are still best-effort until a raw input layer is added
-- The current app ships as a Python desktop project; executable packaging is planned next
+- Vendor-specific HID-only mouse buttons are still limited until a raw input layer is added
+- The current app ships as a Python desktop project with executable packaging planned in a later milestone

@@ -1,6 +1,6 @@
 # Localization Guide
 
-ClickForMe keeps all UI text in the `TRANSLATIONS` catalog inside [ui.py](../src/clickforme/ui.py).
+ClickForMe keeps all UI text in the `TRANSLATIONS` catalog inside [i18n.py](../src/clickforme/i18n.py).
 
 Translations should use the natural writing system of each language.
 
@@ -22,15 +22,17 @@ Translations should use the natural writing system of each language.
 ## How to Extend It
 
 1. Add the new language code to `LANGUAGE_OPTIONS`
-2. Add a new translation override block after the English catalog
+2. Add a new translation block after the English catalog
 3. Keep placeholders like `{count}`, `{width}`, `{delay}` unchanged
 4. Use English fallback only temporarily while a translation is in progress
-5. Run a quick validation check before committing
+5. Run the translation completeness check before committing
 
 Validation snippet:
 
 ```powershell
-.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'src'); from clickforme.ui import get_missing_translation_keys; print(get_missing_translation_keys())"
+.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'src'); from clickforme.i18n import get_missing_translation_keys; print(get_missing_translation_keys())"
 ```
 
 If the result is `{}`, every configured language has the full key set.
+
+Automated validation also runs in `pytest` through [test_i18n.py](../tests/test_i18n.py).

@@ -2,7 +2,7 @@
 
 Lightweight Windows desktop utility for recording, editing, saving, loading, and replaying mouse click workflows.
 
-ClickForMe is designed as a practical open-source productivity tool for simple repetitive desktop tasks. It focuses on clear controls, screen-aware playback, editable timing, and a modular Python codebase that can later be packaged as a Windows executable.
+ClickForMe is designed as a practical open-source productivity tool for simple repetitive desktop tasks. It focuses on clear controls, screen-aware playback, editable timing, and a modular Python codebase that is structured for packaging as a Windows executable.
 
 Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/ClickForMe)
 
@@ -43,11 +43,9 @@ For local development and tests:
 .\.venv\Scripts\python.exe -m pip install -e .[dev]
 ```
 
-Run the thin launcher in `app.py`.
+Run the app with the thin launcher in `app.py`.
 
 ## Usage
-
-Current local prototype:
 
 ```powershell
 .\.venv\Scripts\python.exe app.py
@@ -71,7 +69,7 @@ Run the current regression checks with:
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-Current automated coverage includes serializer round-trips, payload validation, proportional coordinate resolution, player behavior, recorder behavior, and translation completeness.
+Automated coverage includes serializer round-trips, payload validation, proportional coordinate resolution, player behavior, recorder behavior, and translation completeness.
 
 ## Project Structure
 
@@ -132,19 +130,19 @@ ClickForMe/
 - `i18n.py`: translation catalog, language options, and UI copy helpers
 - `input_backends/base.py`: shared backend protocol and normalized click event model
 - `input_backends/factory.py`: runtime backend selection by platform
-- `input_backends/generic_pynput.py`: current cross-platform fallback backend
-- `input_backends/windows.py`: Windows backend entry point, currently delegating to the generic backend
-- `input_backends/macos.py`: macOS backend entry point, currently delegating to the generic backend
-- `input_backends/linux.py`: Linux backend entry point, currently delegating to the generic backend
+- `input_backends/generic_pynput.py`: cross-platform fallback backend
+- `input_backends/windows.py`: Windows-specific input backend
+- `input_backends/macos.py`: macOS input backend
+- `input_backends/linux.py`: Linux input backend
 - `ui_actions.py`: shared button and hotkey action definitions for the desktop UI
 - `ui_selection.py`: selection text and action-editing helpers for the recording list
 - `ui_storage.py`: save/load helpers that bridge UI flows with serializer validation
 - `ui.py`: desktop interface orchestration
-- `main.py`: future package entry point
+- `main.py`: package entry point
 
 ## Roadmap
 
-See [docs/roadmap.md](docs/roadmap.md) for MVP goals, post-MVP ideas, and starter issue suggestions.
+See [docs/roadmap.md](docs/roadmap.md) for current priorities and next-stage improvements.
 See [docs/smoke-test.md](docs/smoke-test.md) for release-oriented manual test coverage, [docs/localization.md](docs/localization.md) for translation maintenance, [docs/release-checklist.md](docs/release-checklist.md) for first-release prep, and [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## Responsible Use
@@ -154,16 +152,6 @@ ClickForMe is intended for legitimate desktop workflow automation and repetitive
 - Use it only on systems and workflows you control or are authorized to automate.
 - Do not position or distribute it as a cheating, stealth, or malicious utility.
 - Review your local rules, platform policies, or workplace requirements before using automation tools.
-
-## Support
-
-ClickForMe is planned as a free open-source project.
-
-If you later want to support development:
-
-- add a Patreon link in the app and repository
-- add a Buy Me a Coffee link in the app and repository
-- keep support messaging optional, clear, and non-intrusive
 
 ## License
 
