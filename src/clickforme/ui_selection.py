@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .mouse_buttons import format_mouse_action_label
+from .mouse_buttons import format_action_label
 from .models import RecordedAction
 
 
@@ -14,7 +14,7 @@ def build_selection_text(
         x=action.recorded_x,
         y=action.recorded_y,
         monitor=action.monitor_label,
-        button=format_mouse_action_label(action.click_button, action.click_count, translate),
+        button=format_action_label(action, translate),
     )
 
 

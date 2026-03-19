@@ -88,9 +88,35 @@ def test_side_button_uses_windows_click_path() -> None:
         player_module._send_xbutton_click = original_send_xbutton_click
 
 
+def test_scroll_action_uses_pyautogui_scroll() -> None:
+    scrolled = []
+    player = Player()
+    original_scroll = player_module.pyautogui.scroll
+    try:
+        player_module.pyautogui.scroll = lambda amount: scrolled.append(amount)
+        player._perform_scroll(-2)
+        assert scrolled == [-240]
+    finally:
+        player_module.pyautogui.scroll = original_scroll
+
+
+def test_key_action_uses_pyautogui_press() -> None:
+    pressed = []
+    player = Player()
+    original_press = player_module.pyautogui.press
+    try:
+        player_module.pyautogui.press = lambda key_name: pressed.append(key_name)
+        player._perform_key_press("page_down")
+        assert pressed == ["pgdn"]
+    finally:
+        player_module.pyautogui.press = original_press
+
+
 def run() -> None:
     test_pause_blocks_click_until_resume()
     test_side_button_uses_windows_click_path()
+    test_scroll_action_uses_pyautogui_scroll()
+    test_key_action_uses_pyautogui_press()
 
 
 if __name__ == "__main__":

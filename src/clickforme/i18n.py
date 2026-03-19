@@ -902,6 +902,10 @@ for language_code, updates in PAUSE_TRANSLATION_UPDATES.items():
 
 BUTTON_TRANSLATION_UPDATES = {
     "tr": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Kaydir Yukari",
+        "scroll_direction_down": "Kaydir Asagi",
+        "keyboard_action_format": "Tus: {key}",
         "stat_input": "Girdi Izleyici",
         "stat_input_idle": "Henuz giris algilanmadi",
         "stat_input_detected": "{button} | ham: {raw}",
@@ -918,6 +922,10 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Kayıt açıkken yaptığın her fare tuşu kaydedilir.\n- F8 ikinci kez basıldığında oynatma anında durur.\n- F10 oynatmayı duraklatır ve tekrar sürdürür.\n- F9 kayıtlı hareketleri temizler.\n- Her tık hangi monitörde alındıysa o bilgi de saklanır.",
     },
     "en": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Scroll Up",
+        "scroll_direction_down": "Scroll Down",
+        "keyboard_action_format": "Key: {key}",
         "stat_input": "Input Inspector",
         "stat_input_idle": "No input detected yet",
         "stat_input_detected": "{button} | raw: {raw}",
@@ -934,6 +942,10 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Every mouse button press you make while recording is captured.\n- Pressing F8 a second time stops playback immediately.\n- F10 pauses playback and resumes it on the next press.\n- F9 clears the recorded actions.\n- Each click keeps the monitor information where it was captured.",
     },
     "de": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Nach Oben Scrollen",
+        "scroll_direction_down": "Nach Unten Scrollen",
+        "keyboard_action_format": "Taste: {key}",
         "stat_input": "Eingabe-Inspektor",
         "stat_input_idle": "Noch keine Eingabe erkannt",
         "stat_input_detected": "{button} | roh: {raw}",
@@ -950,6 +962,10 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Jeder Maustastendruck während der Aufzeichnung wird erfasst.\n- Wenn du F8 erneut drückst, wird die Wiedergabe sofort gestoppt.\n- F10 pausiert die Wiedergabe und setzt sie beim nächsten Druck fort.\n- F9 löscht die aufgezeichneten Aktionen.\n- Jeder Klick speichert auch den Monitor, auf dem er erfasst wurde.",
     },
     "es": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Desplazar Arriba",
+        "scroll_direction_down": "Desplazar Abajo",
+        "keyboard_action_format": "Tecla: {key}",
         "stat_input": "Inspector de Entrada",
         "stat_input_idle": "Aun no se detecto ninguna entrada",
         "stat_input_detected": "{button} | bruto: {raw}",
@@ -966,6 +982,10 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Se captura cada botón del ratón que pulses mientras grabas.\n- Si pulsas F8 por segunda vez, la reproducción se detiene al instante.\n- F10 pausa la reproducción y la reanuda al volver a pulsarlo.\n- F9 limpia las acciones grabadas.\n- Cada clic conserva la información del monitor donde fue capturado.",
     },
     "ru": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Прокрутка Вверх",
+        "scroll_direction_down": "Прокрутка Вниз",
+        "keyboard_action_format": "Клавиша: {key}",
         "stat_input": "Инспектор Ввода",
         "stat_input_idle": "Ввод пока не обнаружен",
         "stat_input_detected": "{button} | raw: {raw}",
@@ -982,6 +1002,10 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Во время записи сохраняется каждое нажатие кнопки мыши.\n- Повторное нажатие F8 мгновенно останавливает воспроизведение.\n- F10 ставит воспроизведение на паузу и продолжает его при следующем нажатии.\n- F9 очищает записанные действия.\n- Для каждого клика сохраняется информация о мониторе, на котором он был записан.",
     },
     "fr": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Defiler Vers le Haut",
+        "scroll_direction_down": "Defiler Vers le Bas",
+        "keyboard_action_format": "Touche : {key}",
         "stat_input": "Inspecteur d'Entree",
         "stat_input_idle": "Aucune entree detectee pour le moment",
         "stat_input_detected": "{button} | brut : {raw}",
@@ -998,6 +1022,10 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Chaque pression sur un bouton de la souris pendant l'enregistrement est capturée.\n- Appuyer une seconde fois sur F8 arrête immédiatement la lecture.\n- F10 met la lecture en pause et la reprend à l'appui suivant.\n- F9 efface les actions enregistrées.\n- Chaque clic conserve aussi les informations du moniteur sur lequel il a été capturé.",
     },
     "it": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Scorri Su",
+        "scroll_direction_down": "Scorri Giu",
+        "keyboard_action_format": "Tasto: {key}",
         "stat_input": "Ispettore Input",
         "stat_input_idle": "Nessun input rilevato finora",
         "stat_input_detected": "{button} | grezzo: {raw}",
@@ -1014,6 +1042,10 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Durante la registrazione viene salvata ogni pressione di un pulsante del mouse.\n- Premendo F8 una seconda volta la riproduzione si ferma subito.\n- F10 mette in pausa la riproduzione e la riprende alla pressione successiva.\n- F9 cancella le azioni registrate.\n- Ogni clic conserva anche le informazioni del monitor su cui è stato registrato.",
     },
     "pt": {
+        "position_not_applicable": "-",
+        "scroll_direction_up": "Rolar para Cima",
+        "scroll_direction_down": "Rolar para Baixo",
+        "keyboard_action_format": "Tecla: {key}",
         "stat_input": "Inspetor de Entrada",
         "stat_input_idle": "Nenhuma entrada detectada ainda",
         "stat_input_detected": "{button} | bruto: {raw}",

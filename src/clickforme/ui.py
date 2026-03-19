@@ -19,7 +19,7 @@ from .i18n import (
     TRANSLATIONS,
 )
 from .models import MonitorInfo, RecordedAction
-from .mouse_buttons import format_mouse_action_label, format_mouse_button_label
+from .mouse_buttons import format_action_label, format_mouse_button_label
 from .player import Player
 from .recorder import Recorder
 from .screen_utils import (
@@ -588,9 +588,9 @@ class ClickForMeApp:
                 "end",
                 values=(
                     action.index,
-                    format_mouse_action_label(action.click_button, action.click_count, self.tr),
+                    format_action_label(action, self.tr),
                     action.monitor_label,
-                    f"{action.recorded_x}, {action.recorded_y}",
+                    self.format_action_position(action),
                     f"{action.delay:.2f}",
                 ),
             )
@@ -699,12 +699,17 @@ class ClickForMeApp:
             self.tr(
                 "recorded_action",
                 index=predicted_index,
-                button=format_mouse_action_label(action.click_button, action.click_count, self.tr),
+                button=format_action_label(action, self.tr),
                 x=action.recorded_x,
                 y=action.recorded_y,
                 delay=action.delay,
             )
         )
+
+    def format_action_position(self, action: RecordedAction) -> str:
+        if action.action_type == "key_press":
+            return self.tr("position_not_applicable")
+        return f"{action.recorded_x}, {action.recorded_y}"
 
     def on_tree_select(self, _event=None) -> None:
         if self.tree is None:

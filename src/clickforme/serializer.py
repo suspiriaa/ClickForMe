@@ -34,6 +34,10 @@ def action_to_dict(action: RecordedAction) -> dict[str, float | int | str]:
         "recorded_y": action.recorded_y,
         "click_button": action.click_button,
         "click_count": action.click_count,
+        "action_type": action.action_type,
+        "key_name": action.key_name,
+        "scroll_dx": action.scroll_dx,
+        "scroll_dy": action.scroll_dy,
         "delay": action.delay,
         "monitor_device": action.monitor_device,
         "monitor_label": action.monitor_label,
@@ -89,6 +93,10 @@ def parse_recording_payload(payload: dict[str, object]) -> tuple[list[RecordedAc
                 virtual_x_ratio=_coerce_ratio(item["virtual_x_ratio"], "virtual_x_ratio", action_number),
                 virtual_y_ratio=_coerce_ratio(item["virtual_y_ratio"], "virtual_y_ratio", action_number),
                 click_count=_coerce_click_count(item.get("click_count", 1), action_number),
+                action_type=_coerce_action_type(item.get("action_type", "mouse_click"), action_number),
+                key_name=_coerce_optional_string(item.get("key_name", "")),
+                scroll_dx=_coerce_int(item.get("scroll_dx", 0), "scroll_dx", action_number),
+                scroll_dy=_coerce_int(item.get("scroll_dy", 0), "scroll_dy", action_number),
             )
         )
 
@@ -198,3 +206,16 @@ def _coerce_click_count(value: Any, action_number: int) -> int:
     if click_count < 1:
         raise RecordingValidationError(f"Action #{action_number} field 'click_count' must be 1 or greater.")
     return click_count
+
+
+def _coerce_action_type(value: Any, action_number: int) -> str:
+    action_type = str(value).strip().lower()
+    if action_type not in {"mouse_click", "mouse_scroll", "key_press"}:
+        raise RecordingValidationError(
+            f"Action #{action_number} field 'action_type' must be mouse_click, mouse_scroll, or key_press."
+        )
+    return action_type
+
+
+def _coerce_optional_string(value: Any) -> str:
+    return str(value).strip()

@@ -6,7 +6,9 @@ import threading
 import time
 from collections.abc import Callable
 
-from .input_backends import MouseClickEvent, MouseInputBackend, create_mouse_input_backend
+from pynput import keyboard
+
+from .input_backends import MouseClickEvent, MouseInputBackend, MouseScrollEvent, create_mouse_input_backend
 from .models import MonitorInfo, RecordedAction
 from .screen_utils import get_monitor_for_point, get_virtual_bounds
 
@@ -16,6 +18,7 @@ class Recorder:
 
     DOUBLE_CLICK_INTERVAL = 0.35
     DOUBLE_CLICK_DISTANCE = 6
+    IGNORED_KEYS = {"f6", "f7", "f8", "f9", "f10"}
 
     def __init__(
         self,
@@ -37,6 +40,7 @@ class Recorder:
         self.pending_action_end_time = 0.0
         self.pending_timer: threading.Timer | None = None
         self.lock = threading.Lock()
+        self.keyboard_listener: keyboard.Listener | None = None
 
     def start(self) -> None:
         """Start listening for mouse button presses."""
@@ -46,13 +50,18 @@ class Recorder:
         self.last_action_time = time.perf_counter()
         self.pending_action = None
         self.pending_action_end_time = 0.0
-        self.input_backend.start(self.handle_backend_click, on_input=self.on_input)
+        self.input_backend.start(self.handle_backend_click, self.handle_backend_scroll, on_input=self.on_input)
+        self.keyboard_listener = keyboard.Listener(on_press=self.handle_keyboard_press)
+        self.keyboard_listener.start()
 
     def stop(self) -> None:
         """Stop and dispose recorder resources."""
         self.recording = False
         self._flush_pending_action()
         self.input_backend.stop()
+        if self.keyboard_listener is not None:
+            self.keyboard_listener.stop()
+            self.keyboard_listener = None
 
     def handle_backend_click(self, event: MouseClickEvent) -> None:
         if not self.recording or not event.pressed:
@@ -75,6 +84,45 @@ class Recorder:
             self.pending_timer = threading.Timer(self.DOUBLE_CLICK_INTERVAL, self._flush_pending_action)
             self.pending_timer.daemon = True
             self.pending_timer.start()
+
+    def handle_backend_scroll(self, event: MouseScrollEvent) -> None:
+        if not self.recording or event.dy == 0:
+            return
+        with self.lock:
+            self._publish_pending_action_locked()
+            now = time.perf_counter()
+            delay = max(0.05, now - self.last_action_time)
+            self.last_action_time = now
+            direction = "scroll_up" if event.dy > 0 else "scroll_down"
+            action = self._build_action(event.x, event.y, direction, delay)
+            action.action_type = "mouse_scroll"
+            action.scroll_dx = int(event.dx)
+            action.scroll_dy = int(event.dy)
+            self.on_action(action)
+
+    def handle_keyboard_press(self, key: object) -> None:
+        if not self.recording:
+            return
+        key_name = self._normalize_key_name(key)
+        if key_name is None or key_name in self.IGNORED_KEYS:
+            return
+        if self.on_input is not None:
+            self.on_input(f"key:{key_name}")
+        with self.lock:
+            self._publish_pending_action_locked()
+            now = time.perf_counter()
+            delay = max(0.05, now - self.last_action_time)
+            self.last_action_time = now
+            action = self._build_action(0, 0, "keyboard", delay)
+            action.action_type = "key_press"
+            action.key_name = key_name
+            action.monitor_device = "keyboard"
+            action.monitor_label = "Keyboard"
+            action.monitor_x_ratio = 0.0
+            action.monitor_y_ratio = 0.0
+            action.virtual_x_ratio = 0.0
+            action.virtual_y_ratio = 0.0
+            self.on_action(action)
 
     def _build_action(self, x: int, y: int, click_button: str, delay: float) -> RecordedAction:
         monitor = get_monitor_for_point(x, y, primary_suffix=self.primary_suffix)
@@ -137,3 +185,14 @@ class Recorder:
         if self.pending_timer is not None:
             self.pending_timer.cancel()
             self.pending_timer = None
+
+    @staticmethod
+    def _normalize_key_name(key: object) -> str | None:
+        key_name = getattr(key, "name", None)
+        if isinstance(key_name, str) and key_name:
+            return key_name.lower()
+        key_char = getattr(key, "char", None)
+        if isinstance(key_char, str) and key_char:
+            return key_char.lower()
+        key_text = str(key).replace("'", "").strip()
+        return key_text.lower() if key_text else None

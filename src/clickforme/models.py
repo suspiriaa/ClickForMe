@@ -28,3 +28,7 @@ class RecordedAction:
     virtual_x_ratio: float
     virtual_y_ratio: float
     click_count: int = 1
+    action_type: str = "mouse_click"
+    key_name: str = ""
+    scroll_dx: int = 0
+    scroll_dy: int = 0

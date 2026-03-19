@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .models import RecordedAction
+
 
 def normalize_mouse_button(button: object) -> str:
     button_name = getattr(button, "name", None)
@@ -29,3 +31,21 @@ def format_mouse_action_label(button_name: str, click_count: int, translate) -> 
     if click_count <= 1:
         return button_label
     return translate("mouse_action_repeat_format", button=button_label, count=click_count)
+
+
+def format_action_label(action: RecordedAction, translate) -> str:
+    if action.action_type == "mouse_scroll":
+        direction_key = "scroll_direction_up" if action.scroll_dy > 0 else "scroll_direction_down"
+        return translate(direction_key)
+    if action.action_type == "key_press":
+        return translate("keyboard_action_format", key=_format_key_label(action.key_name))
+    return format_mouse_action_label(action.click_button, action.click_count, translate)
+
+
+def _format_key_label(key_name: str) -> str:
+    cleaned = key_name.strip()
+    if not cleaned:
+        return "?"
+    if len(cleaned) == 1:
+        return cleaned.upper()
+    return cleaned.replace("_", " ").title()

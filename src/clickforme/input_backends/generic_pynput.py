@@ -5,7 +5,7 @@ from collections.abc import Callable
 from pynput import mouse
 
 from ..mouse_buttons import normalize_mouse_button
-from .base import MouseClickEvent
+from .base import MouseClickEvent, MouseScrollEvent
 
 
 class PynputMouseBackend:
@@ -17,6 +17,7 @@ class PynputMouseBackend:
     def start(
         self,
         on_click: Callable[[MouseClickEvent], None],
+        on_scroll: Callable[[MouseScrollEvent], None] | None = None,
         on_input: Callable[[str], None] | None = None,
     ) -> None:
         if self.listener is not None:
@@ -29,7 +30,8 @@ class PynputMouseBackend:
                 y,
                 button,
                 pressed,
-            )
+            ),
+            on_scroll=lambda x, y, dx, dy: _handle_mouse_scroll(on_scroll, on_input, x, y, dx, dy),
         )
         self.listener.start()
 
@@ -57,5 +59,29 @@ def _handle_mouse_click(
             button_name=normalize_mouse_button(button),
             raw_button=raw_button,
             pressed=pressed,
+        )
+    )
+
+
+def _handle_mouse_scroll(
+    on_scroll: Callable[[MouseScrollEvent], None] | None,
+    on_input: Callable[[str], None] | None,
+    x: int,
+    y: int,
+    dx: int,
+    dy: int,
+) -> None:
+    if on_scroll is None:
+        return
+    raw_direction = f"scroll:{'up' if dy > 0 else 'down' if dy < 0 else 'none'}"
+    if on_input is not None:
+        on_input(raw_direction)
+    on_scroll(
+        MouseScrollEvent(
+            x=x,
+            y=y,
+            dx=int(dx),
+            dy=int(dy),
+            raw_direction=raw_direction,
         )
     )

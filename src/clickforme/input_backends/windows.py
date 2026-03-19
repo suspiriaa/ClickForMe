@@ -7,7 +7,7 @@ from ctypes import wintypes
 
 from pynput import keyboard
 
-from .base import MouseClickEvent
+from .base import MouseClickEvent, MouseScrollEvent
 from .generic_pynput import PynputMouseBackend
 
 WH_MOUSE_LL = 14
@@ -56,9 +56,10 @@ class WindowsMouseBackend:
     def start(
         self,
         on_click: Callable[[MouseClickEvent], None],
+        on_scroll: Callable[[MouseScrollEvent], None] | None = None,
         on_input: Callable[[str], None] | None = None,
     ) -> None:
-        self.fallback_backend.start(on_click, on_input=on_input)
+        self.fallback_backend.start(on_click, on_scroll=on_scroll, on_input=on_input)
         if on_input is not None and self.keyboard_listener is None:
             self.keyboard_listener = keyboard.Listener(on_press=lambda key: on_input(_format_key_name(key)))
             self.keyboard_listener.start()

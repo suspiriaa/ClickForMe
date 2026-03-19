@@ -97,6 +97,11 @@ class Player:
                     if self.stop_event.is_set():
                         break
                     self._wait_if_paused()
+                    if action.action_type == "key_press":
+                        self._perform_key_press(action.key_name)
+                        if self.on_status is not None:
+                            self.on_status(action, 0, 0)
+                        continue
                     target_x, target_y = resolve_playback_target(action, monitors)
                     virtual_left, virtual_top, virtual_width, virtual_height = get_virtual_bounds()
                     click_x = self._apply_jitter(
@@ -121,7 +126,10 @@ class Player:
                     if human_like:
                         self._sleep_with_cancel(random.uniform(0.03, 0.08))
                     self._wait_if_paused()
-                    self._perform_click(action.click_button, action.click_count)
+                    if action.action_type == "mouse_scroll":
+                        self._perform_scroll(action.scroll_dy)
+                    else:
+                        self._perform_click(action.click_button, action.click_count)
                     if self.on_status is not None:
                         self.on_status(action, click_x, click_y)
                 if not loop:
@@ -166,6 +174,16 @@ class Player:
         raise ValueError(f"Unsupported mouse button for playback: {button_name}")
 
     @staticmethod
+    def _perform_scroll(scroll_dy: int) -> None:
+        pyautogui.scroll(int(scroll_dy) * 120)
+
+    @staticmethod
+    def _perform_key_press(key_name: str) -> None:
+        if not key_name:
+            raise ValueError("Keyboard action is missing key_name.")
+        pyautogui.press(_map_key_name_to_pyautogui(key_name))
+
+    @staticmethod
     def _apply_jitter(value: int, minimum: int, maximum: int, jitter: float) -> int:
         if jitter > 0:
             value += random.uniform(-jitter, jitter)
@@ -185,3 +203,22 @@ def _send_xbutton_click(button_number: int, click_count: int = 1) -> None:
         windll.user32.mouse_event(MOUSEEVENTF_XUP, 0, 0, x_button, 0)
         if click_index + 1 < click_count:
             time.sleep(0.12)
+
+
+def _map_key_name_to_pyautogui(key_name: str) -> str:
+    key_map = {
+        "cmd": "win",
+        "command": "win",
+        "ctrl_l": "ctrlleft",
+        "ctrl_r": "ctrlright",
+        "shift_l": "shiftleft",
+        "shift_r": "shiftright",
+        "alt_l": "altleft",
+        "alt_r": "altright",
+        "page_up": "pgup",
+        "page_down": "pgdn",
+        "caps_lock": "capslock",
+        "num_lock": "numlock",
+        "print_screen": "printscreen",
+    }
+    return key_map.get(key_name.lower(), key_name.lower())

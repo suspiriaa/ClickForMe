@@ -14,12 +14,22 @@ class MouseClickEvent:
     pressed: bool
 
 
+@dataclass(frozen=True)
+class MouseScrollEvent:
+    x: int
+    y: int
+    dx: int
+    dy: int
+    raw_direction: str
+
+
 class MouseInputBackend(Protocol):
     backend_name: str
 
     def start(
         self,
         on_click: Callable[[MouseClickEvent], None],
+        on_scroll: Callable[[MouseScrollEvent], None] | None = None,
         on_input: Callable[[str], None] | None = None,
     ) -> None:
         ...

@@ -11,6 +11,8 @@ Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/Click
 - Global hotkeys for starting, stopping, replaying, and clearing recordings
 - Mouse click recording with per-step timing
 - Mouse button-aware recording and playback for left, right, middle, and side buttons
+- Mouse wheel scroll up/down recording and playback
+- Basic single-key keyboard recording and playback
 - Input backend architecture prepared for Windows, macOS, and Linux platform adapters
 - Windows backend now includes an additional low-level XBUTTON hook attempt for side mouse buttons
 - Editable delay values between recorded actions
@@ -47,7 +49,7 @@ Default hotkeys:
 - `F9` clears the current recording
 - `F10` pauses or resumes playback
 
-On Windows, the input inspector can also surface keyboard-style fallback events such as `key:f13` when a mouse vendor tool maps extra buttons to keyboard keys instead of native mouse buttons.
+On Windows, the input inspector can also surface keyboard-style fallback events such as `key:f13` when a mouse vendor tool maps extra buttons to keyboard keys instead of native mouse buttons. Vendor-specific HID-only mouse buttons are still not guaranteed until a raw input layer is added.
 
 ## Tests
 

@@ -100,8 +100,48 @@ def test_parse_rejects_invalid_json_shape() -> None:
         _assert_raises(RecordingValidationError, lambda: load_recording_with_metadata(recording_path))
 
 
+def test_round_trip_scroll_and_keyboard_actions() -> None:
+    scroll_action = RecordedAction(
+        index=1,
+        recorded_x=320,
+        recorded_y=240,
+        click_button="scroll_down",
+        delay=0.5,
+        monitor_device="DISPLAY1",
+        monitor_label="Display 1",
+        monitor_x_ratio=0.5,
+        monitor_y_ratio=0.25,
+        virtual_x_ratio=0.4,
+        virtual_y_ratio=0.2,
+        action_type="mouse_scroll",
+        scroll_dy=-2,
+    )
+    key_action = RecordedAction(
+        index=2,
+        recorded_x=0,
+        recorded_y=0,
+        click_button="keyboard",
+        delay=0.2,
+        monitor_device="keyboard",
+        monitor_label="Keyboard",
+        monitor_x_ratio=0.0,
+        monitor_y_ratio=0.0,
+        virtual_x_ratio=0.0,
+        virtual_y_ratio=0.0,
+        action_type="key_press",
+        key_name="a",
+    )
+    payload = build_payload([scroll_action, key_action])
+    actions, _metadata = parse_recording_payload(payload)
+    assert actions[0].action_type == "mouse_scroll"
+    assert actions[0].scroll_dy == -2
+    assert actions[1].action_type == "key_press"
+    assert actions[1].key_name == "a"
+
+
 def run() -> None:
     test_round_trip_save_and_load_preserves_payload()
+    test_round_trip_scroll_and_keyboard_actions()
     test_parse_rejects_missing_action_fields()
     test_parse_defaults_legacy_recordings_to_left_button()
     test_parse_rejects_out_of_range_ratio()
