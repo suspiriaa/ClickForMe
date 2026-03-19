@@ -14,14 +14,16 @@ Use this checklist before publishing the first public version of ClickForMe.
 ## Repository Readiness
 
 - Review [README.md](../README.md) for accurate setup and usage steps
-- Confirm [LICENSE](../LICENSE) and [docs/license-note.md](license-note.md) are present
-- Review [docs/localization.md](localization.md) and [docs/project-organization.md](project-organization.md)
+- Confirm [LICENSE](../LICENSE) is present and accurate
+- Review [docs/localization.md](localization.md)
+- Confirm `pytest` passes locally and in GitHub Actions
 - Add screenshots or a short demo GIF
-- Open starter GitHub issues from the roadmap
-- Add repository description and topics in GitHub settings
+- Open or triage starter GitHub issues from the roadmap
+- Set repository description and topics in GitHub settings
 
 ## Packaging Readiness
 
+- Confirm [pyproject.toml](../pyproject.toml) metadata is correct
 - Add packaging metadata for a Windows executable build
 - Test the packaged build on a clean Windows machine
 - Confirm required dependencies are bundled correctly

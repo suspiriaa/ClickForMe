@@ -6,6 +6,7 @@ Use this checklist after meaningful UI or playback changes and before releases.
 
 - Create and activate a local virtual environment
 - Install dependencies from `requirements.txt`
+- Install the project in editable mode with test extras: `.\.venv\Scripts\python.exe -m pip install -e .[dev]`
 - Launch the app with `.\.venv\Scripts\python.exe app.py`
 
 ## Startup

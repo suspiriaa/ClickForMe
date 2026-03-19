@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clickforme"
+version = "0.1.0"
+description = "Lightweight desktop utility for recording, editing, saving, loading, and replaying click workflows."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+  { name = "Tonuce", email = "65138004+suspiriaa@users.noreply.github.com" },
+]
+dependencies = [
+  "pyautogui>=0.9.54",
+  "pynput>=1.7.7",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/suspiriaa/ClickForMe"
+Repository = "https://github.com/suspiriaa/ClickForMe"
+Issues = "https://github.com/suspiriaa/ClickForMe/issues"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

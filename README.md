@@ -6,6 +6,8 @@ ClickForMe is designed as a practical open-source productivity tool for simple r
 
 Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/ClickForMe)
 
+Current package version: `0.1.0`
+
 ## Features
 
 - Global hotkeys for starting, stopping, replaying, and clearing recordings
@@ -31,7 +33,13 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-For local development, run the thin launcher in `app.py`.
+For local development and tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e .[dev]
+```
+
+Run the thin launcher in `app.py`.
 
 ## Usage
 
@@ -56,25 +64,27 @@ On Windows, the input inspector can also surface keyboard-style fallback events 
 Run the current regression checks with:
 
 ```powershell
-.\.venv\Scripts\python.exe tests\run_tests.py
+.\.venv\Scripts\python.exe -m pytest
 ```
 
-Current automated coverage includes serializer round-trips, payload validation, and proportional coordinate resolution.
+Current automated coverage includes serializer round-trips, payload validation, proportional coordinate resolution, player behavior, recorder behavior, and translation completeness.
 
 ## Project Structure
 
 ```text
 ClickForMe/
 |-- app.py
+|-- pyproject.toml
 |-- requirements.txt
 |-- LICENSE
 |-- README.md
+|-- .github/
+|   `-- workflows/
+|       `-- ci.yml
 |-- docs/
-|   |-- issues.md
 |   |-- localization.md
 |   |-- roadmap.md
 |   |-- smoke-test.md
-|   `-- license-note.md
 |-- logos/
 |-- tests/
 `-- src/
@@ -126,37 +136,7 @@ ClickForMe/
 ## Roadmap
 
 See [docs/roadmap.md](docs/roadmap.md) for MVP goals, post-MVP ideas, and starter issue suggestions.
-See [docs/issues.md](docs/issues.md) for a ready-to-open issue backlog and [docs/smoke-test.md](docs/smoke-test.md) for release-oriented manual test coverage.
-See [docs/localization.md](docs/localization.md) for translation maintenance and [docs/project-organization.md](docs/project-organization.md) for where future additions should live.
-
-## GitHub Metadata
-
-Suggested repository description:
-
-`Lightweight Windows desktop utility for recording, editing, saving, and replaying mouse click workflows.`
-
-Suggested topics:
-
-- `python`
-- `windows`
-- `desktop-app`
-- `tkinter`
-- `automation`
-- `productivity`
-- `mouse-automation`
-- `open-source`
-
-First release checklist:
-
-- finalize MVP recording, playback, save, and load flow
-- verify multi-monitor and proportional coordinate playback
-- test the app on a clean Windows machine
-- replace placeholder support links with real public URLs if needed
-- add screenshots or a short demo GIF to the repository
-- review README installation and usage steps from scratch
-- confirm MIT license files are present and accurate
-- create initial GitHub issues from the roadmap
-- tag the first release after a smoke-tested build
+See [docs/smoke-test.md](docs/smoke-test.md) for release-oriented manual test coverage, [docs/localization.md](docs/localization.md) for translation maintenance, and [docs/release-checklist.md](docs/release-checklist.md) for first-release prep.
 
 ## Responsible Use
 
@@ -178,4 +158,4 @@ If you later want to support development:
 
 ## License
 
-This repository uses the MIT License. See [LICENSE](LICENSE) and [docs/license-note.md](docs/license-note.md).
+This repository uses the MIT License. See [LICENSE](LICENSE).
