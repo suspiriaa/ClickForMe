@@ -529,6 +529,22 @@ class ClickForMeApp:
     def queue_tree_refresh(self) -> None:
         self.refresh_queue.put("refresh")
 
+    def show_error_dialog(self, title: str, message: str) -> None:
+        self.safe_ui(messagebox.showerror, title, message)
+
+    def ask_save_recording_path(self) -> str:
+        return filedialog.asksaveasfilename(
+            title=self.tr("save_title"),
+            defaultextension=".cfm.json",
+            filetypes=[(self.tr("file_type_name"), "*.cfm.json"), ("JSON", "*.json")],
+        )
+
+    def ask_load_recording_path(self) -> str:
+        return filedialog.askopenfilename(
+            title=self.tr("load_title"),
+            filetypes=[(self.tr("file_type_name"), "*.cfm.json"), ("JSON", "*.json")],
+        )
+
     def clear_selection(self) -> None:
         if self.selection_label is not None:
             self.selection_label.config(text=self.tr("selection_empty"))
@@ -673,11 +689,7 @@ class ClickForMeApp:
         if not self.actions:
             self.set_status(self.tr("no_recording_error"), error=True)
             return
-        path = filedialog.asksaveasfilename(
-            title=self.tr("save_title"),
-            defaultextension=".cfm.json",
-            filetypes=[(self.tr("file_type_name"), "*.cfm.json"), ("JSON", "*.json")],
-        )
+        path = self.ask_save_recording_path()
         if not path:
             return
         try:
@@ -689,23 +701,19 @@ class ClickForMeApp:
             )
         except OSError as exc:
             self.set_status(str(exc), error=True)
-            self.safe_ui(messagebox.showerror, self.tr("save_title"), str(exc))
+            self.show_error_dialog(self.tr("save_title"), str(exc))
             return
         self.set_status(self.tr("save_success"))
 
     def load_actions_from_file(self) -> None:
-        path = filedialog.askopenfilename(
-            title=self.tr("load_title"),
-            filetypes=[(self.tr("file_type_name"), "*.cfm.json"), ("JSON", "*.json")],
-        )
+        path = self.ask_load_recording_path()
         if not path:
             return
         try:
             loaded_actions, metadata = load_recording_with_metadata(Path(path))
         except (OSError, json.JSONDecodeError, RecordingValidationError) as exc:
             self.set_status(self.tr("load_invalid"), error=True)
-            self.safe_ui(
-                messagebox.showerror,
+            self.show_error_dialog(
                 self.tr("load_title"),
                 f"{self.tr('load_invalid')}\n\n{exc}",
             )
@@ -724,11 +732,7 @@ class ClickForMeApp:
             return
         if not self.actions:
             self.set_status(self.tr("no_recording_error"), error=True)
-            self.safe_ui(
-                messagebox.showerror,
-                self.tr("no_recording_title"),
-                self.tr("no_recording_error"),
-            )
+            self.show_error_dialog(self.tr("no_recording_title"), self.tr("no_recording_error"))
             return
         self.player.primary_suffix = self.tr("monitor_primary")
         self.last_playback_error = None
