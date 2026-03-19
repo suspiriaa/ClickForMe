@@ -7,5 +7,6 @@ __all__ = [
     "player",
     "serializer",
     "screen_utils",
+    "ui_actions",
     "ui",
 ]

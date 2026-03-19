@@ -30,6 +30,7 @@ from .screen_utils import (
     list_monitors as detect_monitors,
 )
 from .serializer import RecordingValidationError, load_recording_with_metadata, save_recording
+from .ui_actions import FILE_ACTION_SPECS, HOTKEY_BINDINGS, PRIMARY_ACTION_SPECS, UIActionSpec
 
 
 class ClickForMeApp:
@@ -394,16 +395,10 @@ class ClickForMeApp:
         self.build_ui()
 
     def start_hotkeys(self) -> None:
-        hotkey_map = {
-            "<f6>": "start_recording",
-            "<f7>": "stop_recording",
-            "<f8>": "toggle_playback",
-            "<f9>": "clear_actions",
-        }
         self.hotkey_listener = keyboard.GlobalHotKeys(
             {
                 hotkey: (lambda action_name=action_name: self.safe_ui(self.run_action, action_name))
-                for hotkey, action_name in hotkey_map.items()
+                for hotkey, action_name in HOTKEY_BINDINGS.items()
             }
         )
         self.hotkey_listener.start()
@@ -416,24 +411,19 @@ class ClickForMeApp:
         action()
 
     def build_action_buttons(self, parent: ttk.Frame) -> None:
-        left_actions = (
-            ("btn_record", "start_recording", "Primary.TButton", {"side": "left", "padx": (0, 8)}),
-            ("btn_stop", "stop_recording", "Secondary.TButton", {"side": "left", "padx": (0, 8)}),
-            ("btn_play", "toggle_playback", "Primary.TButton", {"side": "left", "padx": (0, 8)}),
-            ("btn_clear", "clear_actions", "Danger.TButton", {"side": "left"}),
-        )
-        right_actions = (
-            ("btn_save", "save_actions_to_file", "Secondary.TButton", {"side": "right", "padx": (8, 0)}),
-            ("btn_load", "load_actions_from_file", "Secondary.TButton", {"side": "right"}),
-        )
-
-        for label_key, action_name, style, pack_kwargs in (*left_actions, *right_actions):
+        for spec in (*PRIMARY_ACTION_SPECS, *FILE_ACTION_SPECS):
             ttk.Button(
                 parent,
-                text=self.tr(label_key),
-                command=lambda action_name=action_name: self.run_action(action_name),
-                style=style,
-            ).pack(**pack_kwargs)
+                text=self.tr(spec.label_key),
+                command=lambda action_name=spec.action_name: self.run_action(action_name),
+                style=spec.style,
+            ).pack(**self.action_pack_kwargs(spec))
+
+    def action_pack_kwargs(self, spec: UIActionSpec) -> dict[str, object]:
+        pack_kwargs: dict[str, object] = {"side": spec.side}
+        if spec.padx is not None:
+            pack_kwargs["padx"] = spec.padx
+        return pack_kwargs
 
     def safe_ui(self, callback, *args) -> None:
         self.root.after(0, lambda: callback(*args))
