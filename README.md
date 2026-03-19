@@ -76,6 +76,7 @@ ClickForMe/
 ## Roadmap
 
 See [docs/roadmap.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/roadmap.md) for MVP goals, post-MVP ideas, and starter issue suggestions.
+See [docs/issues.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/issues.md) for a ready-to-open issue backlog and [docs/smoke-test.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/smoke-test.md) for release-oriented manual test coverage.
 
 ## GitHub Metadata
 
