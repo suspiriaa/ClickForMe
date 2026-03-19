@@ -101,13 +101,16 @@ class Recorder:
             self.on_action(action)
 
     def handle_keyboard_press(self, key: object) -> None:
+        self.record_key_event(self._normalize_key_name(key))
+
+    def record_key_event(self, key_name: str | None) -> None:
         if not self.recording:
             return
-        key_name = self._normalize_key_name(key)
-        if key_name is None or key_name in self.IGNORED_KEYS:
+        normalized_key_name = (key_name or "").strip().lower()
+        if not normalized_key_name or normalized_key_name in self.IGNORED_KEYS:
             return
         if self.on_input is not None:
-            self.on_input(f"key:{key_name}")
+            self.on_input(f"key:{normalized_key_name}")
         with self.lock:
             self._publish_pending_action_locked()
             now = time.perf_counter()
@@ -115,7 +118,7 @@ class Recorder:
             self.last_action_time = now
             action = self._build_action(0, 0, "keyboard", delay)
             action.action_type = "key_press"
-            action.key_name = key_name
+            action.key_name = normalized_key_name
             action.monitor_device = "keyboard"
             action.monitor_label = "Keyboard"
             action.monitor_x_ratio = 0.0
