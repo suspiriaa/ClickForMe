@@ -37,6 +37,8 @@ def format_action_label(action: RecordedAction, translate) -> str:
     if action.action_type == "mouse_scroll":
         direction_key = "scroll_direction_up" if action.scroll_dy > 0 else "scroll_direction_down"
         return translate(direction_key)
+    if action.action_type == "key_hotkey":
+        return translate("keyboard_hotkey_format", key_label=_format_hotkey_label(action.key_name))
     if action.action_type == "key_press":
         return translate("keyboard_action_format", key_label=_format_key_label(action.key_name))
     return format_mouse_action_label(action.click_button, action.click_count, translate)
@@ -49,3 +51,7 @@ def _format_key_label(key_name: str) -> str:
     if len(cleaned) == 1:
         return cleaned.upper()
     return cleaned.replace("_", " ").title()
+
+
+def _format_hotkey_label(hotkey: str) -> str:
+    return "+".join(_format_key_label(part) for part in hotkey.split("+") if part.strip())

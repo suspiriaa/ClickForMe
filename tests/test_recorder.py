@@ -46,6 +46,7 @@ def run() -> None:
     test_recorder_captures_scroll_action()
     test_recorder_captures_keyboard_action()
     test_recorder_ignores_key_repeat_until_release()
+    test_recorder_captures_hotkey_action()
 
 
 if __name__ == "__main__":
@@ -106,3 +107,17 @@ def test_recorder_ignores_key_repeat_until_release() -> None:
     recorder.release_key_event("a")
     recorder.record_key_event("a")
     assert len(recorded) == 2
+
+
+def test_recorder_captures_hotkey_action() -> None:
+    recorded = []
+    recorder = Recorder(recorded.append)
+    recorder.recording = True
+    recorder.last_action_time = time.perf_counter() - 1
+
+    recorder.record_key_event("ctrl_l")
+    recorder.record_key_event("c")
+
+    assert len(recorded) == 1
+    assert recorded[0].action_type == "key_hotkey"
+    assert recorded[0].key_name == "ctrl+c"

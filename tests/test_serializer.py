@@ -131,12 +131,29 @@ def test_round_trip_scroll_and_keyboard_actions() -> None:
         action_type="key_press",
         key_name="a",
     )
-    payload = build_payload([scroll_action, key_action])
+    hotkey_action = RecordedAction(
+        index=3,
+        recorded_x=0,
+        recorded_y=0,
+        click_button="keyboard",
+        delay=0.1,
+        monitor_device="keyboard",
+        monitor_label="Keyboard",
+        monitor_x_ratio=0.0,
+        monitor_y_ratio=0.0,
+        virtual_x_ratio=0.0,
+        virtual_y_ratio=0.0,
+        action_type="key_hotkey",
+        key_name="ctrl+c",
+    )
+    payload = build_payload([scroll_action, key_action, hotkey_action])
     actions, _metadata = parse_recording_payload(payload)
     assert actions[0].action_type == "mouse_scroll"
     assert actions[0].scroll_dy == -2
     assert actions[1].action_type == "key_press"
     assert actions[1].key_name == "a"
+    assert actions[2].action_type == "key_hotkey"
+    assert actions[2].key_name == "ctrl+c"
 
 
 def run() -> None:

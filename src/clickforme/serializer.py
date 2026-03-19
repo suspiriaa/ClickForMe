@@ -210,9 +210,9 @@ def _coerce_click_count(value: Any, action_number: int) -> int:
 
 def _coerce_action_type(value: Any, action_number: int) -> str:
     action_type = str(value).strip().lower()
-    if action_type not in {"mouse_click", "mouse_scroll", "key_press"}:
+    if action_type not in {"mouse_click", "mouse_scroll", "key_press", "key_hotkey"}:
         raise RecordingValidationError(
-            f"Action #{action_number} field 'action_type' must be mouse_click, mouse_scroll, or key_press."
+            f"Action #{action_number} field 'action_type' must be mouse_click, mouse_scroll, key_press, or key_hotkey."
         )
     return action_type
 

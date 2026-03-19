@@ -112,11 +112,24 @@ def test_key_action_uses_pyautogui_press() -> None:
         player_module.pyautogui.press = original_press
 
 
+def test_hotkey_action_uses_pyautogui_hotkey() -> None:
+    triggered = []
+    player = Player()
+    original_hotkey = player_module.pyautogui.hotkey
+    try:
+        player_module.pyautogui.hotkey = lambda *keys: triggered.append(keys)
+        player._perform_hotkey("ctrl+c")
+        assert triggered == [("ctrl", "c")]
+    finally:
+        player_module.pyautogui.hotkey = original_hotkey
+
+
 def run() -> None:
     test_pause_blocks_click_until_resume()
     test_side_button_uses_windows_click_path()
     test_scroll_action_uses_pyautogui_scroll()
     test_key_action_uses_pyautogui_press()
+    test_hotkey_action_uses_pyautogui_hotkey()
 
 
 if __name__ == "__main__":

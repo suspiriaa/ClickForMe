@@ -19,6 +19,20 @@ class Recorder:
     DOUBLE_CLICK_INTERVAL = 0.35
     DOUBLE_CLICK_DISTANCE = 6
     IGNORED_KEYS = {"f6", "f7", "f8", "f9", "f10"}
+    MODIFIER_KEYS = {
+        "ctrl",
+        "ctrl_l",
+        "ctrl_r",
+        "alt",
+        "alt_l",
+        "alt_r",
+        "shift",
+        "shift_l",
+        "shift_r",
+        "cmd",
+        "command",
+        "win",
+    }
 
     def __init__(
         self,
@@ -42,6 +56,7 @@ class Recorder:
         self.lock = threading.Lock()
         self.keyboard_listener: keyboard.Listener | None = None
         self.pressed_keys: set[str] = set()
+        self.active_modifiers: set[str] = set()
 
     def start(self) -> None:
         """Start listening for mouse button presses."""
@@ -52,6 +67,7 @@ class Recorder:
         self.pending_action = None
         self.pending_action_end_time = 0.0
         self.pressed_keys.clear()
+        self.active_modifiers.clear()
         self.input_backend.start(self.handle_backend_click, self.handle_backend_scroll, on_input=self.on_input)
         self.keyboard_listener = keyboard.Listener(on_press=self.handle_keyboard_press, on_release=self.handle_keyboard_release)
         self.keyboard_listener.start()
@@ -65,6 +81,7 @@ class Recorder:
             self.keyboard_listener.stop()
             self.keyboard_listener = None
         self.pressed_keys.clear()
+        self.active_modifiers.clear()
 
     def handle_backend_click(self, event: MouseClickEvent) -> None:
         if not self.recording or not event.pressed:
@@ -115,6 +132,11 @@ class Recorder:
         normalized_key_name = (key_name or "").strip().lower()
         if not normalized_key_name or normalized_key_name in self.IGNORED_KEYS:
             return
+        canonical_key_name = self._canonical_modifier_name(normalized_key_name)
+        if canonical_key_name in self.MODIFIER_KEYS:
+            with self.lock:
+                self.active_modifiers.add(canonical_key_name)
+            return
         with self.lock:
             if normalized_key_name in self.pressed_keys:
                 return
@@ -127,8 +149,13 @@ class Recorder:
             delay = max(0.05, now - self.last_action_time)
             self.last_action_time = now
             action = self._build_action(0, 0, "keyboard", delay)
-            action.action_type = "key_press"
-            action.key_name = normalized_key_name
+            if self.active_modifiers:
+                action.action_type = "key_hotkey"
+                modifier_keys = sorted(self.active_modifiers, key=self._modifier_sort_key)
+                action.key_name = "+".join([*modifier_keys, normalized_key_name])
+            else:
+                action.action_type = "key_press"
+                action.key_name = normalized_key_name
             action.monitor_device = "keyboard"
             action.monitor_label = "Keyboard"
             action.monitor_x_ratio = 0.0
@@ -143,6 +170,7 @@ class Recorder:
             return
         with self.lock:
             self.pressed_keys.discard(normalized_key_name)
+            self.active_modifiers.discard(self._canonical_modifier_name(normalized_key_name))
 
     def _build_action(self, x: int, y: int, click_button: str, delay: float) -> RecordedAction:
         monitor = get_monitor_for_point(x, y, primary_suffix=self.primary_suffix)
@@ -216,3 +244,22 @@ class Recorder:
             return key_char.lower()
         key_text = str(key).replace("'", "").strip()
         return key_text.lower() if key_text else None
+
+    @staticmethod
+    def _canonical_modifier_name(key_name: str) -> str:
+        modifier_map = {
+            "ctrl_l": "ctrl",
+            "ctrl_r": "ctrl",
+            "alt_l": "alt",
+            "alt_r": "alt",
+            "shift_l": "shift",
+            "shift_r": "shift",
+            "command": "win",
+            "cmd": "win",
+        }
+        return modifier_map.get(key_name, key_name)
+
+    @staticmethod
+    def _modifier_sort_key(key_name: str) -> int:
+        order = {"ctrl": 0, "shift": 1, "alt": 2, "win": 3}
+        return order.get(key_name, 99)
