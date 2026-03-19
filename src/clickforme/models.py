@@ -1,0 +1,28 @@
+"""Core data models shared across ClickForMe modules."""
+
+from dataclasses import dataclass
+
+
+@dataclass
+class MonitorInfo:
+    device: str
+    label: str
+    left: int
+    top: int
+    width: int
+    height: int
+    is_primary: bool
+
+
+@dataclass
+class RecordedAction:
+    index: int
+    recorded_x: int
+    recorded_y: int
+    delay: float
+    monitor_device: str
+    monitor_label: str
+    monitor_x_ratio: float
+    monitor_y_ratio: float
+    virtual_x_ratio: float
+    virtual_y_ratio: float

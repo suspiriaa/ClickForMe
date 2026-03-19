@@ -1,2 +1,129 @@
 # ClickForMe
-A lightweight Windows desktop tool for recording, editing, and replaying mouse clicks with screen-aware playback.
+
+Lightweight Windows desktop utility for recording, editing, saving, loading, and replaying mouse click workflows.
+
+ClickForMe is designed as a practical open-source productivity tool for simple repetitive desktop tasks. It focuses on clear controls, screen-aware playback, editable timing, and a modular Python codebase that can later be packaged as a Windows executable.
+
+Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/ClickForMe)
+
+## Features
+
+- Global hotkeys for starting, stopping, replaying, and clearing recordings
+- Mouse click recording with per-step timing
+- Editable delay values between recorded actions
+- Save and load recordings with a custom `.cfm.json` format
+- Resolution-aware playback using proportional coordinates
+- Multi-monitor-aware action handling
+- Optional human-like click variation for less rigid movement
+- Lightweight Tkinter-based desktop interface
+
+## Installation
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## Usage
+
+Current local prototype:
+
+```powershell
+.\.venv\Scripts\python.exe app.py
+```
+
+Default hotkeys:
+
+- `F6` starts recording
+- `F7` stops recording
+- `F8` starts or stops playback
+- `F9` clears the current recording
+
+## Project Structure
+
+```text
+ClickForMe/
+|-- app.py
+|-- requirements.txt
+|-- LICENSE
+|-- README.md
+|-- docs/
+|   |-- roadmap.md
+|   `-- license-note.md
+|-- logos/
+`-- src/
+    `-- clickforme/
+        |-- __init__.py
+        |-- main.py
+        |-- models.py
+        |-- player.py
+        |-- recorder.py
+        |-- screen_utils.py
+        |-- serializer.py
+        `-- ui.py
+```
+
+### Module Layout
+
+- `models.py`: shared recording and monitor data structures
+- `recorder.py`: mouse recording flow and event capture
+- `player.py`: playback scheduling and click execution
+- `serializer.py`: save and load support for `.cfm.json`
+- `screen_utils.py`: monitor detection and coordinate conversion
+- `ui.py`: desktop interface orchestration
+- `main.py`: future package entry point
+
+## Roadmap
+
+See [docs/roadmap.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/roadmap.md) for MVP goals, post-MVP ideas, and starter issue suggestions.
+
+## GitHub Metadata
+
+Suggested repository description:
+
+`Lightweight Windows desktop utility for recording, editing, saving, and replaying mouse click workflows.`
+
+Suggested topics:
+
+- `python`
+- `windows`
+- `desktop-app`
+- `tkinter`
+- `automation`
+- `productivity`
+- `mouse-automation`
+- `open-source`
+
+First release checklist:
+
+- finalize MVP recording, playback, save, and load flow
+- verify multi-monitor and proportional coordinate playback
+- test the app on a clean Windows machine
+- replace placeholder support links with real public URLs if needed
+- add screenshots or a short demo GIF to the repository
+- review README installation and usage steps from scratch
+- confirm MIT license files are present and accurate
+- create initial GitHub issues from the roadmap
+- tag the first release after a smoke-tested build
+
+## Responsible Use
+
+ClickForMe is intended for legitimate desktop workflow automation and repetitive productivity tasks.
+
+- Use it only on systems and workflows you control or are authorized to automate.
+- Do not position or distribute it as a cheating, stealth, or malicious utility.
+- Review your local rules, platform policies, or workplace requirements before using automation tools.
+
+## Support
+
+ClickForMe is planned as a free open-source project.
+
+If you later want to support development:
+
+- add a Patreon link in the app and repository
+- add a Buy Me a Coffee link in the app and repository
+- keep support messaging optional, clear, and non-intrusive
+
+## License
+
+This repository uses the MIT License. See [LICENSE](/Users/ONUR/Documents/OYUN/ClickForMe/LICENSE) and [docs/license-note.md](/Users/ONUR/Documents/OYUN/ClickForMe/docs/license-note.md).

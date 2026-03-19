@@ -1,0 +1,126 @@
+"""Playback service for ClickForMe recordings."""
+
+from __future__ import annotations
+
+import random
+import threading
+import time
+from collections.abc import Callable
+
+import pyautogui
+
+from .models import RecordedAction
+from .screen_utils import get_virtual_bounds, list_monitors, resolve_playback_target
+
+
+class Player:
+    """Replay recorded click sequences with optional human-like variation."""
+
+    def __init__(
+        self,
+        on_status: Callable[[RecordedAction, int, int], None] | None = None,
+        on_error: Callable[[Exception], None] | None = None,
+        on_finished: Callable[[bool], None] | None = None,
+        *,
+        primary_suffix: str = "Primary",
+    ) -> None:
+        self.on_status = on_status
+        self.on_error = on_error
+        self.on_finished = on_finished
+        self.primary_suffix = primary_suffix
+        self.thread: threading.Thread | None = None
+        self.stop_event = threading.Event()
+        self.playing = False
+
+    def play(
+        self,
+        actions: list[RecordedAction],
+        *,
+        loop: bool = False,
+        human_like: bool = True,
+        jitter: float = 0.0,
+    ) -> None:
+        """Start playback in a background thread."""
+        if self.playing:
+            return
+        self.playing = True
+        self.stop_event.clear()
+        self.thread = threading.Thread(
+            target=self._play_actions,
+            args=(list(actions), loop, human_like, jitter),
+            daemon=True,
+        )
+        self.thread.start()
+
+    def stop(self) -> None:
+        """Stop playback and release resources."""
+        self.stop_event.set()
+        self.playing = False
+
+    def _play_actions(
+        self,
+        actions: list[RecordedAction],
+        loop: bool,
+        human_like: bool,
+        jitter: float,
+    ) -> None:
+        completed_normally = False
+        try:
+            while not self.stop_event.is_set():
+                monitors = list_monitors(primary_suffix=self.primary_suffix)
+                for action in actions:
+                    if self.stop_event.is_set():
+                        break
+                    self._sleep_with_cancel(action.delay)
+                    if self.stop_event.is_set():
+                        break
+                    target_x, target_y = resolve_playback_target(action, monitors)
+                    virtual_left, virtual_top, virtual_width, virtual_height = get_virtual_bounds()
+                    click_x = self._apply_jitter(
+                        target_x,
+                        virtual_left,
+                        virtual_left + virtual_width - 1,
+                        jitter,
+                    )
+                    click_y = self._apply_jitter(
+                        target_y,
+                        virtual_top,
+                        virtual_top + virtual_height - 1,
+                        jitter,
+                    )
+                    move_duration = random.uniform(0.08, 0.22) if human_like else 0
+                    pyautogui.moveTo(
+                        click_x,
+                        click_y,
+                        duration=move_duration,
+                        tween=pyautogui.easeInOutQuad,
+                    )
+                    if human_like:
+                        time.sleep(random.uniform(0.03, 0.08))
+                    pyautogui.click()
+                    if self.on_status is not None:
+                        self.on_status(action, click_x, click_y)
+                if not loop:
+                    completed_normally = not self.stop_event.is_set()
+                    break
+        except Exception as exc:
+            if self.on_error is not None:
+                self.on_error(exc)
+        finally:
+            self.playing = False
+            self.stop_event.set()
+            if self.on_finished is not None:
+                self.on_finished(completed_normally)
+
+    def _sleep_with_cancel(self, seconds: float) -> None:
+        end_time = time.perf_counter() + seconds
+        while time.perf_counter() < end_time:
+            if self.stop_event.is_set():
+                return
+            time.sleep(0.02)
+
+    @staticmethod
+    def _apply_jitter(value: int, minimum: int, maximum: int, jitter: float) -> int:
+        if jitter > 0:
+            value += random.uniform(-jitter, jitter)
+        return int(min(max(value, minimum), maximum))
