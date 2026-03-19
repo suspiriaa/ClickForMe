@@ -12,8 +12,12 @@ class MacOSMouseBackend:
     def __init__(self) -> None:
         self.fallback_backend = PynputMouseBackend()
 
-    def start(self, on_click: Callable[[MouseClickEvent], None]) -> None:
-        self.fallback_backend.start(on_click)
+    def start(
+        self,
+        on_click: Callable[[MouseClickEvent], None],
+        on_input: Callable[[str], None] | None = None,
+    ) -> None:
+        self.fallback_backend.start(on_click, on_input=on_input)
 
     def stop(self) -> None:
         self.fallback_backend.stop()

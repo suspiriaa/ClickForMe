@@ -46,6 +46,8 @@ Default hotkeys:
 - `F9` clears the current recording
 - `F10` pauses or resumes playback
 
+On Windows, the input inspector can also surface keyboard-style fallback events such as `key:f13` when a mouse vendor tool maps extra buttons to keyboard keys instead of native mouse buttons.
+
 ## Tests
 
 Run the current regression checks with:

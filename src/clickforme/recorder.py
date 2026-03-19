@@ -46,7 +46,7 @@ class Recorder:
         self.last_action_time = time.perf_counter()
         self.pending_action = None
         self.pending_action_end_time = 0.0
-        self.input_backend.start(self.handle_backend_click)
+        self.input_backend.start(self.handle_backend_click, on_input=self.on_input)
 
     def stop(self) -> None:
         """Stop and dispose recorder resources."""
@@ -59,8 +59,6 @@ class Recorder:
             return
 
         now = time.perf_counter()
-        if self.on_input is not None:
-            self.on_input(event.raw_button)
         with self.lock:
             if self.pending_action is not None:
                 if self._can_merge_click(self.pending_action, event.x, event.y, event.button_name, now):

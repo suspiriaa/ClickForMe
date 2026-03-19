@@ -17,7 +17,11 @@ class MouseClickEvent:
 class MouseInputBackend(Protocol):
     backend_name: str
 
-    def start(self, on_click: Callable[[MouseClickEvent], None]) -> None:
+    def start(
+        self,
+        on_click: Callable[[MouseClickEvent], None],
+        on_input: Callable[[str], None] | None = None,
+    ) -> None:
         ...
 
     def stop(self) -> None:
