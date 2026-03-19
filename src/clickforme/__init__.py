@@ -3,6 +3,7 @@
 __all__ = [
     "i18n",
     "models",
+    "mouse_buttons",
     "recorder",
     "player",
     "serializer",

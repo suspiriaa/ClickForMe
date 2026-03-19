@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .mouse_buttons import button_translation_key
 from .models import RecordedAction
 
 
@@ -13,6 +14,7 @@ def build_selection_text(
         x=action.recorded_x,
         y=action.recorded_y,
         monitor=action.monitor_label,
+        button=translate(button_translation_key(action.click_button)),
     )
 
 

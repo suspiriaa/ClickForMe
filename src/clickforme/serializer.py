@@ -32,6 +32,7 @@ def action_to_dict(action: RecordedAction) -> dict[str, float | int | str]:
         "index": action.index,
         "recorded_x": action.recorded_x,
         "recorded_y": action.recorded_y,
+        "click_button": action.click_button,
         "delay": action.delay,
         "monitor_device": action.monitor_device,
         "monitor_label": action.monitor_label,
@@ -78,6 +79,7 @@ def parse_recording_payload(payload: dict[str, object]) -> tuple[list[RecordedAc
                 index=0,
                 recorded_x=_coerce_int(item["recorded_x"], "recorded_x", action_number),
                 recorded_y=_coerce_int(item["recorded_y"], "recorded_y", action_number),
+                click_button=_coerce_button_name(item.get("click_button", "left"), action_number),
                 delay=delay,
                 monitor_device=str(item["monitor_device"]),
                 monitor_label=str(item["monitor_label"]),
@@ -180,3 +182,10 @@ def _coerce_ratio(value: Any, field_name: str, action_number: int) -> float:
             f"Action #{action_number} field '{field_name}' must be between 0 and 1."
         )
     return ratio
+
+
+def _coerce_button_name(value: Any, action_number: int) -> str:
+    button_name = str(value).strip().lower()
+    if not button_name:
+        raise RecordingValidationError(f"Action #{action_number} field 'click_button' must be a non-empty string.")
+    return button_name

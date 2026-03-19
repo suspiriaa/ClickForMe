@@ -8,6 +8,7 @@ from collections.abc import Callable
 from pynput import mouse
 
 from .models import MonitorInfo, RecordedAction
+from .mouse_buttons import normalize_mouse_button
 from .screen_utils import get_monitor_for_point, get_virtual_bounds
 
 
@@ -29,7 +30,7 @@ class Recorder:
         self.recording = False
 
     def start(self) -> None:
-        """Start listening for left-clicks."""
+        """Start listening for mouse button presses."""
         if self.recording:
             return
         self.recording = True
@@ -45,12 +46,13 @@ class Recorder:
             self.listener = None
 
     def _on_mouse_click(self, x: int, y: int, button, pressed: bool) -> None:
-        if not self.recording or not pressed or button != mouse.Button.left:
+        if not self.recording or not pressed:
             return
 
         now = time.perf_counter()
         delay = max(0.05, now - self.last_action_time)
         self.last_action_time = now
+        click_button = normalize_mouse_button(button)
 
         monitor = get_monitor_for_point(x, y, primary_suffix=self.primary_suffix)
         virtual_left, virtual_top, virtual_width, virtual_height = get_virtual_bounds()
@@ -70,6 +72,7 @@ class Recorder:
                 index=0,
                 recorded_x=x,
                 recorded_y=y,
+                click_button=click_button,
                 delay=delay,
                 monitor_device=monitor.device,
                 monitor_label=monitor.label,

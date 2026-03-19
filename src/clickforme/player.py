@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 import threading
 import time
+from ctypes import windll
 from collections.abc import Callable
 
 import pyautogui
@@ -120,7 +121,7 @@ class Player:
                     if human_like:
                         self._sleep_with_cancel(random.uniform(0.03, 0.08))
                     self._wait_if_paused()
-                    pyautogui.click()
+                    self._perform_click(action.click_button)
                     if self.on_status is not None:
                         self.on_status(action, click_x, click_y)
                 if not loop:
@@ -151,8 +152,33 @@ class Player:
         while self.pause_event.is_set() and not self.stop_event.is_set():
             time.sleep(0.02)
 
+    def _perform_click(self, button_name: str) -> None:
+        normalized = button_name.strip().lower()
+        if normalized in {"left", "right", "middle"}:
+            pyautogui.click(button=normalized)
+            return
+        if normalized == "x1":
+            _send_xbutton_click(1)
+            return
+        if normalized == "x2":
+            _send_xbutton_click(2)
+            return
+        raise ValueError(f"Unsupported mouse button for playback: {button_name}")
+
     @staticmethod
     def _apply_jitter(value: int, minimum: int, maximum: int, jitter: float) -> int:
         if jitter > 0:
             value += random.uniform(-jitter, jitter)
         return int(min(max(value, minimum), maximum))
+
+
+MOUSEEVENTF_XDOWN = 0x0080
+MOUSEEVENTF_XUP = 0x0100
+XBUTTON1 = 0x0001
+XBUTTON2 = 0x0002
+
+
+def _send_xbutton_click(button_number: int) -> None:
+    x_button = XBUTTON1 if button_number == 1 else XBUTTON2
+    windll.user32.mouse_event(MOUSEEVENTF_XDOWN, 0, 0, x_button, 0)
+    windll.user32.mouse_event(MOUSEEVENTF_XUP, 0, 0, x_button, 0)

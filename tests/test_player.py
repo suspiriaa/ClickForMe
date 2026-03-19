@@ -16,6 +16,7 @@ def sample_action() -> RecordedAction:
         index=1,
         recorded_x=100,
         recorded_y=100,
+        click_button="right",
         delay=0.2,
         monitor_device="DISPLAY1",
         monitor_label="Display 1",
@@ -50,7 +51,7 @@ def test_pause_blocks_click_until_resume() -> None:
         player_module.resolve_playback_target = lambda action, monitors: (action.recorded_x, action.recorded_y)
         player_module.get_virtual_bounds = lambda: (0, 0, 1920, 1080)
         player_module.pyautogui.moveTo = lambda x, y, duration=0, tween=None: clicks.append(("move", (x, y, duration)))
-        player_module.pyautogui.click = lambda: clicks.append(("click", None))
+        player_module.pyautogui.click = lambda **kwargs: clicks.append(("click", kwargs))
         player_module.pyautogui.easeInOutQuad = lambda value: value
 
         player = Player(on_status=lambda action, x, y: statuses.append((x, y)))
@@ -63,6 +64,7 @@ def test_pause_blocks_click_until_resume() -> None:
         _wait_for(lambda: any(item[0] == "click" for item in clicks))
         _wait_for(lambda: not player.playing)
         assert statuses == [(100, 100)]
+        assert ("click", {"button": "right"}) in clicks
     finally:
         player.stop()
         player_module.list_monitors = original_list_monitors
@@ -73,8 +75,21 @@ def test_pause_blocks_click_until_resume() -> None:
         player_module.pyautogui.easeInOutQuad = original_tween
 
 
+def test_side_button_uses_windows_click_path() -> None:
+    performed: list[int] = []
+    player = Player()
+    original_send_xbutton_click = player_module._send_xbutton_click
+    try:
+        player_module._send_xbutton_click = lambda button_number: performed.append(button_number)
+        player._perform_click("x2")
+        assert performed == [2]
+    finally:
+        player_module._send_xbutton_click = original_send_xbutton_click
+
+
 def run() -> None:
     test_pause_blocks_click_until_resume()
+    test_side_button_uses_windows_click_path()
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ def test_resolve_playback_target_prefers_matching_monitor() -> None:
         index=1,
         recorded_x=0,
         recorded_y=0,
+        click_button="left",
         delay=0.1,
         monitor_device="DISPLAY2",
         monitor_label="Display 2",

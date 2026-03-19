@@ -10,6 +10,7 @@ Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/Click
 
 - Global hotkeys for starting, stopping, replaying, and clearing recordings
 - Mouse click recording with per-step timing
+- Mouse button-aware recording and playback for left, right, middle, and side buttons
 - Editable delay values between recorded actions
 - Save and load recordings with a custom `.cfm.json` format
 - Validation for malformed `.cfm.json` files with clearer load errors
@@ -76,6 +77,7 @@ ClickForMe/
         |-- i18n.py
         |-- main.py
         |-- models.py
+        |-- mouse_buttons.py
         |-- player.py
         |-- recorder.py
         |-- screen_utils.py
@@ -89,6 +91,7 @@ ClickForMe/
 ### Module Layout
 
 - `models.py`: shared recording and monitor data structures
+- `mouse_buttons.py`: mouse button normalization and display helpers
 - `recorder.py`: mouse recording flow and event capture
 - `player.py`: playback scheduling and click execution
 - `serializer.py`: save and load support for `.cfm.json`

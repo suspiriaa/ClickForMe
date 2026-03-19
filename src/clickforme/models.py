@@ -19,6 +19,7 @@ class RecordedAction:
     index: int
     recorded_x: int
     recorded_y: int
+    click_button: str
     delay: float
     monitor_device: str
     monitor_label: str

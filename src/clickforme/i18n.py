@@ -900,6 +900,109 @@ for language_code, updates in PAUSE_TRANSLATION_UPDATES.items():
     TRANSLATIONS[language_code].update(updates)
 
 
+BUTTON_TRANSLATION_UPDATES = {
+    "tr": {
+        "col_button": "Tuş",
+        "mouse_button_left": "Sol",
+        "mouse_button_right": "Sağ",
+        "mouse_button_middle": "Orta",
+        "mouse_button_x1": "Yan 1",
+        "mouse_button_x2": "Yan 2",
+        "mouse_button_unknown": "Bilinmeyen",
+        "recorded_action": "Hareket {index} kaydedildi: {button} tuşu @ ({x}, {y}) - {delay:.2f} sn",
+        "selection_format": "Seçili hareket: #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Kayıt açıkken yaptığın her fare tuşu kaydedilir.\n- F8 ikinci kez basıldığında oynatma anında durur.\n- F10 oynatmayı duraklatır ve tekrar sürdürür.\n- F9 kayıtlı hareketleri temizler.\n- Her tık hangi monitörde alındıysa o bilgi de saklanır.",
+    },
+    "en": {
+        "col_button": "Button",
+        "mouse_button_left": "Left",
+        "mouse_button_right": "Right",
+        "mouse_button_middle": "Middle",
+        "mouse_button_x1": "Side 1",
+        "mouse_button_x2": "Side 2",
+        "mouse_button_unknown": "Unknown",
+        "recorded_action": "Action {index} recorded: {button} button @ ({x}, {y}) - {delay:.2f} sec",
+        "selection_format": "Selected action: #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Every mouse button press you make while recording is captured.\n- Pressing F8 a second time stops playback immediately.\n- F10 pauses playback and resumes it on the next press.\n- F9 clears the recorded actions.\n- Each click keeps the monitor information where it was captured.",
+    },
+    "de": {
+        "col_button": "Taste",
+        "mouse_button_left": "Links",
+        "mouse_button_right": "Rechts",
+        "mouse_button_middle": "Mitte",
+        "mouse_button_x1": "Seite 1",
+        "mouse_button_x2": "Seite 2",
+        "mouse_button_unknown": "Unbekannt",
+        "recorded_action": "Aktion {index} aufgezeichnet: Taste {button} @ ({x}, {y}) - {delay:.2f} Sek",
+        "selection_format": "Ausgewählte Aktion: #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Jeder Maustastendruck während der Aufzeichnung wird erfasst.\n- Wenn du F8 erneut drückst, wird die Wiedergabe sofort gestoppt.\n- F10 pausiert die Wiedergabe und setzt sie beim nächsten Druck fort.\n- F9 löscht die aufgezeichneten Aktionen.\n- Jeder Klick speichert auch den Monitor, auf dem er erfasst wurde.",
+    },
+    "es": {
+        "col_button": "Botón",
+        "mouse_button_left": "Izquierdo",
+        "mouse_button_right": "Derecho",
+        "mouse_button_middle": "Central",
+        "mouse_button_x1": "Lateral 1",
+        "mouse_button_x2": "Lateral 2",
+        "mouse_button_unknown": "Desconocido",
+        "recorded_action": "Acción {index} grabada: botón {button} @ ({x}, {y}) - {delay:.2f} seg",
+        "selection_format": "Acción seleccionada: #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Se captura cada botón del ratón que pulses mientras grabas.\n- Si pulsas F8 por segunda vez, la reproducción se detiene al instante.\n- F10 pausa la reproducción y la reanuda al volver a pulsarlo.\n- F9 limpia las acciones grabadas.\n- Cada clic conserva la información del monitor donde fue capturado.",
+    },
+    "ru": {
+        "col_button": "Кнопка",
+        "mouse_button_left": "Левая",
+        "mouse_button_right": "Правая",
+        "mouse_button_middle": "Средняя",
+        "mouse_button_x1": "Боковая 1",
+        "mouse_button_x2": "Боковая 2",
+        "mouse_button_unknown": "Неизвестно",
+        "recorded_action": "Действие {index} записано: кнопка {button} @ ({x}, {y}) - {delay:.2f} сек",
+        "selection_format": "Выбранное действие: #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Во время записи сохраняется каждое нажатие кнопки мыши.\n- Повторное нажатие F8 мгновенно останавливает воспроизведение.\n- F10 ставит воспроизведение на паузу и продолжает его при следующем нажатии.\n- F9 очищает записанные действия.\n- Для каждого клика сохраняется информация о мониторе, на котором он был записан.",
+    },
+    "fr": {
+        "col_button": "Bouton",
+        "mouse_button_left": "Gauche",
+        "mouse_button_right": "Droit",
+        "mouse_button_middle": "Milieu",
+        "mouse_button_x1": "Latéral 1",
+        "mouse_button_x2": "Latéral 2",
+        "mouse_button_unknown": "Inconnu",
+        "recorded_action": "Action {index} enregistrée : bouton {button} @ ({x}, {y}) - {delay:.2f} sec",
+        "selection_format": "Action sélectionnée : #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Chaque pression sur un bouton de la souris pendant l'enregistrement est capturée.\n- Appuyer une seconde fois sur F8 arrête immédiatement la lecture.\n- F10 met la lecture en pause et la reprend à l'appui suivant.\n- F9 efface les actions enregistrées.\n- Chaque clic conserve aussi les informations du moniteur sur lequel il a été capturé.",
+    },
+    "it": {
+        "col_button": "Pulsante",
+        "mouse_button_left": "Sinistro",
+        "mouse_button_right": "Destro",
+        "mouse_button_middle": "Centrale",
+        "mouse_button_x1": "Laterale 1",
+        "mouse_button_x2": "Laterale 2",
+        "mouse_button_unknown": "Sconosciuto",
+        "recorded_action": "Azione {index} registrata: pulsante {button} @ ({x}, {y}) - {delay:.2f} sec",
+        "selection_format": "Azione selezionata: #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Durante la registrazione viene salvata ogni pressione di un pulsante del mouse.\n- Premendo F8 una seconda volta la riproduzione si ferma subito.\n- F10 mette in pausa la riproduzione e la riprende alla pressione successiva.\n- F9 cancella le azioni registrate.\n- Ogni clic conserva anche le informazioni del monitor su cui è stato registrato.",
+    },
+    "pt": {
+        "col_button": "Botão",
+        "mouse_button_left": "Esquerdo",
+        "mouse_button_right": "Direito",
+        "mouse_button_middle": "Central",
+        "mouse_button_x1": "Lateral 1",
+        "mouse_button_x2": "Lateral 2",
+        "mouse_button_unknown": "Desconhecido",
+        "recorded_action": "Ação {index} gravada: botão {button} @ ({x}, {y}) - {delay:.2f} seg",
+        "selection_format": "Ação selecionada: #{index} | {button} | {x}, {y} | {monitor}",
+        "tips_text": "- Cada pressionamento de botão do mouse durante a gravação é capturado.\n- Pressionar F8 novamente interrompe a reprodução imediatamente.\n- F10 pausa a reprodução e a retoma no próximo pressionamento.\n- F9 limpa as ações gravadas.\n- Cada clique mantém as informações do monitor onde foi capturado.",
+    },
+}
+
+for language_code, updates in BUTTON_TRANSLATION_UPDATES.items():
+    TRANSLATIONS[language_code].update(updates)
+
+
 def get_missing_translation_keys() -> dict[str, set[str]]:
     baseline = set(TRANSLATIONS["en"])
     return {

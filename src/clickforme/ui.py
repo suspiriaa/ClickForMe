@@ -19,6 +19,7 @@ from .i18n import (
     TRANSLATIONS,
 )
 from .models import MonitorInfo, RecordedAction
+from .mouse_buttons import button_translation_key
 from .player import Player
 from .recorder import Recorder
 from .screen_utils import (
@@ -267,7 +268,7 @@ class ClickForMeApp:
         ttk.Label(table_wrap, text=self.tr("table_title"), style="Section.TLabel").pack(anchor="w")
         ttk.Label(table_wrap, text=self.tr("table_subtitle"), style="Muted.TLabel").pack(anchor="w", pady=(2, 10))
 
-        columns = ("step", "monitor", "position", "delay")
+        columns = ("step", "button", "monitor", "position", "delay")
         tree_frame = ttk.Frame(table_wrap, style="Card.TFrame")
         tree_frame.pack(fill="both", expand=True)
         tree_frame.columnconfigure(0, weight=1)
@@ -275,10 +276,12 @@ class ClickForMeApp:
 
         self.tree = ttk.Treeview(tree_frame, columns=columns, show="headings", height=10)
         self.tree.heading("step", text=self.tr("col_step"))
+        self.tree.heading("button", text=self.tr("col_button"))
         self.tree.heading("monitor", text=self.tr("col_monitor"))
         self.tree.heading("position", text=self.tr("col_position"))
         self.tree.heading("delay", text=self.tr("col_delay"))
         self.tree.column("step", width=70, anchor="center")
+        self.tree.column("button", width=110, anchor="center")
         self.tree.column("monitor", width=165, anchor="center")
         self.tree.column("position", width=210, anchor="center")
         self.tree.column("delay", width=100, anchor="center")
@@ -565,6 +568,7 @@ class ClickForMeApp:
                 "end",
                 values=(
                     action.index,
+                    self.tr(button_translation_key(action.click_button)),
                     action.monitor_label,
                     f"{action.recorded_x}, {action.recorded_y}",
                     f"{action.delay:.2f}",
@@ -675,6 +679,7 @@ class ClickForMeApp:
             self.tr(
                 "recorded_action",
                 index=predicted_index,
+                button=self.tr(button_translation_key(action.click_button)),
                 x=action.recorded_x,
                 y=action.recorded_y,
                 delay=action.delay,
