@@ -74,6 +74,7 @@ Current automated coverage includes serializer round-trips, payload validation, 
 ```text
 ClickForMe/
 |-- app.py
+|-- CHANGELOG.md
 |-- pyproject.toml
 |-- requirements.txt
 |-- LICENSE
@@ -136,7 +137,7 @@ ClickForMe/
 ## Roadmap
 
 See [docs/roadmap.md](docs/roadmap.md) for MVP goals, post-MVP ideas, and starter issue suggestions.
-See [docs/smoke-test.md](docs/smoke-test.md) for release-oriented manual test coverage, [docs/localization.md](docs/localization.md) for translation maintenance, and [docs/release-checklist.md](docs/release-checklist.md) for first-release prep.
+See [docs/smoke-test.md](docs/smoke-test.md) for release-oriented manual test coverage, [docs/localization.md](docs/localization.md) for translation maintenance, [docs/release-checklist.md](docs/release-checklist.md) for first-release prep, and [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## Responsible Use
 

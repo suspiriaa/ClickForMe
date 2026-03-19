@@ -31,7 +31,7 @@ Use this checklist before publishing the first public version of ClickForMe.
 
 ## Release Steps
 
-- Create the initial changelog or release notes summary
+- Review and update [CHANGELOG.md](../CHANGELOG.md)
 - Tag the first release
 - Publish the GitHub release
 - Optionally announce support links only after they are ready
