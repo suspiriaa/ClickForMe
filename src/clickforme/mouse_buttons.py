@@ -38,7 +38,7 @@ def format_action_label(action: RecordedAction, translate) -> str:
         direction_key = "scroll_direction_up" if action.scroll_dy > 0 else "scroll_direction_down"
         return translate(direction_key)
     if action.action_type == "key_press":
-        return translate("keyboard_action_format", key=_format_key_label(action.key_name))
+        return translate("keyboard_action_format", key_label=_format_key_label(action.key_name))
     return format_mouse_action_label(action.click_button, action.click_count, translate)
 
 
