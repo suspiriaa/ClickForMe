@@ -234,12 +234,7 @@ class ClickForMeApp:
         control_card.grid(row=2, column=0, sticky="ew")
         actions_bar = ttk.Frame(control_card, style="Card.TFrame")
         actions_bar.pack(fill="x")
-        ttk.Button(actions_bar, text=self.tr("btn_record"), command=self.start_recording, style="Primary.TButton").pack(side="left", padx=(0, 8))
-        ttk.Button(actions_bar, text=self.tr("btn_stop"), command=self.stop_recording, style="Secondary.TButton").pack(side="left", padx=(0, 8))
-        ttk.Button(actions_bar, text=self.tr("btn_play"), command=self.toggle_playback, style="Primary.TButton").pack(side="left", padx=(0, 8))
-        ttk.Button(actions_bar, text=self.tr("btn_clear"), command=self.clear_actions, style="Danger.TButton").pack(side="left")
-        ttk.Button(actions_bar, text=self.tr("btn_save"), command=self.save_actions_to_file, style="Secondary.TButton").pack(side="right", padx=(8, 0))
-        ttk.Button(actions_bar, text=self.tr("btn_load"), command=self.load_actions_from_file, style="Secondary.TButton").pack(side="right")
+        self.build_action_buttons(actions_bar)
 
         stats = ttk.Frame(control_card, style="Card.TFrame")
         stats.pack(fill="x", pady=(14, 10))
@@ -399,15 +394,46 @@ class ClickForMeApp:
         self.build_ui()
 
     def start_hotkeys(self) -> None:
+        hotkey_map = {
+            "<f6>": "start_recording",
+            "<f7>": "stop_recording",
+            "<f8>": "toggle_playback",
+            "<f9>": "clear_actions",
+        }
         self.hotkey_listener = keyboard.GlobalHotKeys(
             {
-                "<f6>": lambda: self.safe_ui(self.start_recording),
-                "<f7>": lambda: self.safe_ui(self.stop_recording),
-                "<f8>": lambda: self.safe_ui(self.toggle_playback),
-                "<f9>": lambda: self.safe_ui(self.clear_actions),
+                hotkey: (lambda action_name=action_name: self.safe_ui(self.run_action, action_name))
+                for hotkey, action_name in hotkey_map.items()
             }
         )
         self.hotkey_listener.start()
+
+    def run_action(self, action_name: str) -> None:
+        action = getattr(self, action_name, None)
+        if action is None:
+            self.set_status(self.tr("status_ready"), error=True)
+            return
+        action()
+
+    def build_action_buttons(self, parent: ttk.Frame) -> None:
+        left_actions = (
+            ("btn_record", "start_recording", "Primary.TButton", {"side": "left", "padx": (0, 8)}),
+            ("btn_stop", "stop_recording", "Secondary.TButton", {"side": "left", "padx": (0, 8)}),
+            ("btn_play", "toggle_playback", "Primary.TButton", {"side": "left", "padx": (0, 8)}),
+            ("btn_clear", "clear_actions", "Danger.TButton", {"side": "left"}),
+        )
+        right_actions = (
+            ("btn_save", "save_actions_to_file", "Secondary.TButton", {"side": "right", "padx": (8, 0)}),
+            ("btn_load", "load_actions_from_file", "Secondary.TButton", {"side": "right"}),
+        )
+
+        for label_key, action_name, style, pack_kwargs in (*left_actions, *right_actions):
+            ttk.Button(
+                parent,
+                text=self.tr(label_key),
+                command=lambda action_name=action_name: self.run_action(action_name),
+                style=style,
+            ).pack(**pack_kwargs)
 
     def safe_ui(self, callback, *args) -> None:
         self.root.after(0, lambda: callback(*args))
