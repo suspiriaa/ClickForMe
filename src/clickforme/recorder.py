@@ -241,6 +241,8 @@ class Recorder:
             return key_name.lower()
         key_char = getattr(key, "char", None)
         if isinstance(key_char, str) and key_char:
+            if len(key_char) == 1 and 0 < ord(key_char) < 27:
+                return chr(ord("a") + ord(key_char) - 1)
             return key_char.lower()
         key_text = str(key).replace("'", "").strip()
         return key_text.lower() if key_text else None

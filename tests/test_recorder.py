@@ -45,6 +45,7 @@ def run() -> None:
     test_recorder_merges_double_clicks()
     test_recorder_captures_scroll_action()
     test_recorder_captures_keyboard_action()
+    test_recorder_normalizes_control_characters()
     test_recorder_ignores_key_repeat_until_release()
     test_recorder_captures_hotkey_action()
 
@@ -91,6 +92,13 @@ def test_recorder_captures_keyboard_action() -> None:
     assert len(recorded) == 1
     assert recorded[0].action_type == "key_press"
     assert recorded[0].key_name == "a"
+
+
+def test_recorder_normalizes_control_characters() -> None:
+    class FakeKey:
+        char = "\x03"
+
+    assert Recorder._normalize_key_name(FakeKey()) == "c"
 
 
 def test_recorder_ignores_key_repeat_until_release() -> None:
