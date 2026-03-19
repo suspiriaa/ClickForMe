@@ -529,6 +529,36 @@ class ClickForMeApp:
     def queue_tree_refresh(self) -> None:
         self.refresh_queue.put("refresh")
 
+    def clear_selection(self) -> None:
+        if self.selection_label is not None:
+            self.selection_label.config(text=self.tr("selection_empty"))
+        self.selected_delay_var.set("")
+
+    def reindex_actions(self) -> None:
+        for action_index, action in enumerate(self.actions, start=1):
+            action.index = action_index
+
+    def get_selected_action_index(self) -> int | None:
+        if self.tree is None:
+            return None
+        selected = self.tree.selection()
+        if not selected:
+            return None
+        values = self.tree.item(selected[0], "values")
+        return int(values[0]) - 1
+
+    def apply_loaded_actions(
+        self,
+        loaded_actions: list[RecordedAction],
+        *,
+        record_screen_size: tuple[int, int] | None = None,
+    ) -> None:
+        self.actions = list(loaded_actions)
+        self.reindex_actions()
+        if record_screen_size is not None:
+            self.record_screen_size = record_screen_size
+        self.refresh_tree()
+
     def clear_actions(self) -> None:
         if self.recording:
             self.set_status(self.tr("clear_blocked"), error=True)
@@ -554,9 +584,7 @@ class ClickForMeApp:
         self.refresh_tree()
         self.recording = True
         self.record_screen_size = self.get_screen_size()
-        if self.selection_label is not None:
-            self.selection_label.config(text=self.tr("selection_empty"))
-        self.selected_delay_var.set("")
+        self.clear_selection()
         self.recorder.primary_suffix = self.tr("monitor_primary")
         self.recorder.monitor_unknown_label = self.tr("monitor_unknown")
         self.recorder.start()
@@ -597,9 +625,7 @@ class ClickForMeApp:
             return
         selected = self.tree.selection()
         if not selected:
-            if self.selection_label is not None:
-                self.selection_label.config(text=self.tr("selection_empty"))
-            self.selected_delay_var.set("")
+            self.clear_selection()
             return
         values = self.tree.item(selected[0], "values")
         index = int(values[0]) - 1
@@ -617,10 +643,8 @@ class ClickForMeApp:
         self.selected_delay_var.set(f"{action.delay:.2f}")
 
     def update_selected_delay(self) -> None:
-        if self.tree is None:
-            return
-        selected = self.tree.selection()
-        if not selected:
+        selected_index = self.get_selected_action_index()
+        if selected_index is None:
             self.set_status(self.tr("select_first_update"), error=True)
             return
         try:
@@ -630,43 +654,20 @@ class ClickForMeApp:
         except ValueError:
             self.set_status(self.tr("delay_invalid"), error=True)
             return
-        values = self.tree.item(selected[0], "values")
-        index = int(values[0]) - 1
-        self.actions[index].delay = delay
+        self.actions[selected_index].delay = delay
         self.refresh_tree()
-        self.set_status(self.tr("delay_updated", index=index + 1))
+        self.set_status(self.tr("delay_updated", index=selected_index + 1))
 
     def delete_selected_action(self) -> None:
-        if self.tree is None:
-            return
-        selected = self.tree.selection()
-        if not selected:
+        selected_index = self.get_selected_action_index()
+        if selected_index is None:
             self.set_status(self.tr("select_first_delete"), error=True)
             return
-        values = self.tree.item(selected[0], "values")
-        index = int(values[0]) - 1
-        del self.actions[index]
-        for action_index, action in enumerate(self.actions, start=1):
-            action.index = action_index
+        del self.actions[selected_index]
+        self.reindex_actions()
         self.refresh_tree()
-        if self.selection_label is not None:
-            self.selection_label.config(text=self.tr("selection_empty"))
-        self.selected_delay_var.set("")
+        self.clear_selection()
         self.set_status(self.tr("action_deleted"))
-
-    def action_to_dict(self, action: RecordedAction) -> dict:
-        return {
-            "index": action.index,
-            "recorded_x": action.recorded_x,
-            "recorded_y": action.recorded_y,
-            "delay": action.delay,
-            "monitor_device": action.monitor_device,
-            "monitor_label": action.monitor_label,
-            "monitor_x_ratio": action.monitor_x_ratio,
-            "monitor_y_ratio": action.monitor_y_ratio,
-            "virtual_x_ratio": action.virtual_x_ratio,
-            "virtual_y_ratio": action.virtual_y_ratio,
-        }
 
     def save_actions_to_file(self) -> None:
         if not self.actions:
@@ -710,14 +711,11 @@ class ClickForMeApp:
             )
             return
 
-        self.actions = []
-        for action_index, action in enumerate(loaded_actions, start=1):
-            action.index = action_index
-            self.actions.append(action)
         screen_size = metadata.get("record_screen_size")
+        parsed_screen_size = None
         if isinstance(screen_size, list) and len(screen_size) == 2:
-            self.record_screen_size = (int(screen_size[0]), int(screen_size[1]))
-        self.refresh_tree()
+            parsed_screen_size = (int(screen_size[0]), int(screen_size[1]))
+        self.apply_loaded_actions(loaded_actions, record_screen_size=parsed_screen_size)
         self.set_status(self.tr("load_success", count=len(self.actions)))
 
     def toggle_playback(self) -> None:
