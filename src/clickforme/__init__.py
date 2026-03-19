@@ -8,6 +8,7 @@ __all__ = [
     "serializer",
     "screen_utils",
     "ui_actions",
+    "ui_selection",
     "ui_storage",
     "ui",
 ]

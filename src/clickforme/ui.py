@@ -28,6 +28,7 @@ from .screen_utils import (
     list_monitors as detect_monitors,
 )
 from .ui_actions import FILE_ACTION_SPECS, HOTKEY_BINDINGS, PRIMARY_ACTION_SPECS, UIActionSpec
+from .ui_selection import build_selection_text, delete_action, parse_delay_input, update_action_delay
 from .ui_storage import LOAD_EXCEPTIONS, load_actions, save_actions
 
 
@@ -688,15 +689,7 @@ class ClickForMeApp:
         index = int(values[0]) - 1
         action = self.actions[index]
         if self.selection_label is not None:
-            self.selection_label.config(
-                text=self.tr(
-                    "selection_format",
-                    index=action.index,
-                    x=action.recorded_x,
-                    y=action.recorded_y,
-                    monitor=action.monitor_label,
-                )
-            )
+            self.selection_label.config(text=build_selection_text(action, self.tr))
         self.selected_delay_var.set(f"{action.delay:.2f}")
 
     def update_selected_delay(self) -> None:
@@ -705,13 +698,11 @@ class ClickForMeApp:
             self.set_status(self.tr("select_first_update"), error=True)
             return
         try:
-            delay = float(self.selected_delay_var.get().replace(",", "."))
-            if delay < 0:
-                raise ValueError
+            delay = parse_delay_input(self.selected_delay_var.get())
         except ValueError:
             self.set_status(self.tr("delay_invalid"), error=True)
             return
-        self.actions[selected_index].delay = delay
+        update_action_delay(self.actions, selected_index, delay)
         self.refresh_tree()
         self.set_status(self.tr("delay_updated", index=selected_index + 1))
 
@@ -720,7 +711,7 @@ class ClickForMeApp:
         if selected_index is None:
             self.set_status(self.tr("select_first_delete"), error=True)
             return
-        del self.actions[selected_index]
+        delete_action(self.actions, selected_index)
         self.reindex_actions()
         self.refresh_tree()
         self.clear_selection()

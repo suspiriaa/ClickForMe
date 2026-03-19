@@ -80,6 +80,7 @@ ClickForMe/
         |-- screen_utils.py
         |-- serializer.py
         |-- ui_actions.py
+        |-- ui_selection.py
         |-- ui_storage.py
         `-- ui.py
 ```
@@ -93,6 +94,7 @@ ClickForMe/
 - `screen_utils.py`: monitor detection and coordinate conversion
 - `i18n.py`: translation catalog, language options, and UI copy helpers
 - `ui_actions.py`: shared button and hotkey action definitions for the desktop UI
+- `ui_selection.py`: selection text and action-editing helpers for the recording list
 - `ui_storage.py`: save/load helpers that bridge UI flows with serializer validation
 - `ui.py`: desktop interface orchestration
 - `main.py`: future package entry point
