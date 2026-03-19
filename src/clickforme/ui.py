@@ -470,6 +470,34 @@ class ClickForMeApp:
         else:
             self.set_mode("mode_ready", "#254e68")
 
+    def set_ready_state(
+        self,
+        *,
+        status_text: str | None = None,
+        record_status_text: str | None = None,
+        error: bool = False,
+    ) -> None:
+        self.set_mode("mode_ready", "#254e68")
+        if record_status_text is not None:
+            self.set_record_status_card(record_status_text)
+        if status_text is not None:
+            self.set_status(status_text, error=error)
+
+    def set_recording_state(self, status_text: str, record_status_text: str) -> None:
+        self.set_mode("mode_recording", "#8b6b1f")
+        self.set_record_status_card(record_status_text)
+        self.set_status(status_text)
+
+    def set_playing_state(self, status_text: str, record_status_text: str) -> None:
+        self.set_mode("mode_playing", "#1d6e43")
+        self.set_record_status_card(record_status_text)
+        self.set_status(status_text)
+
+    def set_error_state(self, status_text: str, error_message: str) -> None:
+        self.set_mode("mode_error", "#8b2740")
+        self.last_playback_error = error_message
+        self.set_status(status_text, error=True)
+
     def get_screen_size(self) -> tuple[int, int]:
         return detect_screen_size()
 
@@ -583,12 +611,11 @@ class ClickForMeApp:
             self.stop_playback()
         self.actions.clear()
         self.refresh_tree()
-        if self.selection_label is not None:
-            self.selection_label.config(text=self.tr("selection_empty"))
-        self.selected_delay_var.set("")
-        self.set_mode("mode_ready", "#254e68")
-        self.set_record_status_card(self.tr("stat_record_cleared"))
-        self.set_status(self.tr("cleared"))
+        self.clear_selection()
+        self.set_ready_state(
+            status_text=self.tr("cleared"),
+            record_status_text=self.tr("stat_record_cleared"),
+        )
 
     def start_recording(self) -> None:
         if self.recording:
@@ -604,9 +631,10 @@ class ClickForMeApp:
         self.recorder.primary_suffix = self.tr("monitor_primary")
         self.recorder.monitor_unknown_label = self.tr("monitor_unknown")
         self.recorder.start()
-        self.set_mode("mode_recording", "#8b6b1f")
-        self.set_record_status_card(self.tr("stat_record_recording"))
-        self.set_status(self.tr("record_started"))
+        self.set_recording_state(
+            self.tr("record_started"),
+            self.tr("stat_record_recording"),
+        )
 
     def stop_recording(self) -> None:
         if not self.recording:
@@ -616,10 +644,9 @@ class ClickForMeApp:
         self.recorder.stop()
         self.drain_refresh_queue()
         self.refresh_tree()
-        self.set_mode("mode_ready", "#254e68")
-        self.set_record_status_card(self.tr("stat_record_recorded") if self.actions else self.tr("stat_record_value"))
-        self.set_status(
-            self.tr("record_done", count=len(self.actions)) if self.actions else self.tr("record_none"),
+        self.set_ready_state(
+            status_text=self.tr("record_done", count=len(self.actions)) if self.actions else self.tr("record_none"),
+            record_status_text=self.tr("stat_record_recorded") if self.actions else self.tr("stat_record_value"),
             error=not self.actions,
         )
 
@@ -743,16 +770,18 @@ class ClickForMeApp:
             human_like=self.human_var.get(),
             jitter=max(0.0, self.random_var.get()) if self.human_var.get() else 0.0,
         )
-        self.set_mode("mode_playing", "#1d6e43")
-        self.set_record_status_card(self.tr("stat_record_playing"))
-        self.set_status(self.tr("play_started"))
+        self.set_playing_state(
+            self.tr("play_started"),
+            self.tr("stat_record_playing"),
+        )
 
     def stop_playback(self) -> None:
         self.player.stop()
         self.playing = False
-        self.set_mode("mode_ready", "#254e68")
-        self.set_record_status_card(self.tr("stat_record_stopped"))
-        self.set_status(self.tr("play_stopped"))
+        self.set_ready_state(
+            status_text=self.tr("play_stopped"),
+            record_status_text=self.tr("stat_record_stopped"),
+        )
 
     def handle_player_status(self, action: RecordedAction, x: int, y: int) -> None:
         self.set_status(self.tr("play_running", index=action.index, x=x, y=y))
@@ -760,11 +789,9 @@ class ClickForMeApp:
     def handle_player_error(self, exc: Exception) -> None:
         def show_error() -> None:
             self.playing = False
-            self.set_mode("mode_error", "#8b2740")
             error_message = f"{type(exc).__name__}: {exc}"
-            self.last_playback_error = error_message
-            self.set_status(self.tr("play_error", error=error_message), error=True)
-            messagebox.showerror(self.tr("play_error_title"), error_message)
+            self.set_error_state(self.tr("play_error", error=error_message), error_message)
+            self.show_error_dialog(self.tr("play_error_title"), error_message)
 
         self.safe_ui(show_error)
 
@@ -773,10 +800,12 @@ class ClickForMeApp:
             self.playing = False
             if self.last_playback_error is not None:
                 return
-            self.set_mode("mode_ready", "#254e68")
+            self.set_ready_state()
             if completed_normally and self.actions:
-                self.set_record_status_card(self.tr("stat_record_recorded"))
-                self.set_status(self.tr("play_done"))
+                self.set_ready_state(
+                    status_text=self.tr("play_done"),
+                    record_status_text=self.tr("stat_record_recorded"),
+                )
 
         self.safe_ui(finish)
 
