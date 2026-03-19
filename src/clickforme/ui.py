@@ -1,9 +1,7 @@
-import json
 import queue
 import time
 import tkinter as tk
 import webbrowser
-from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 import pyautogui
@@ -29,8 +27,8 @@ from .screen_utils import (
     get_virtual_bounds as detect_virtual_bounds,
     list_monitors as detect_monitors,
 )
-from .serializer import RecordingValidationError, load_recording_with_metadata, save_recording
 from .ui_actions import FILE_ACTION_SPECS, HOTKEY_BINDINGS, PRIMARY_ACTION_SPECS, UIActionSpec
+from .ui_storage import LOAD_EXCEPTIONS, load_actions, save_actions
 
 
 class ClickForMeApp:
@@ -736,8 +734,8 @@ class ClickForMeApp:
         if not path:
             return
         try:
-            save_recording(
-                Path(path),
+            save_actions(
+                path,
                 self.actions,
                 language=self.language,
                 record_screen_size=self.record_screen_size,
@@ -753,19 +751,14 @@ class ClickForMeApp:
         if not path:
             return
         try:
-            loaded_actions, metadata = load_recording_with_metadata(Path(path))
-        except (OSError, json.JSONDecodeError, RecordingValidationError) as exc:
+            loaded_actions, parsed_screen_size = load_actions(path)
+        except LOAD_EXCEPTIONS as exc:
             self.set_status(self.tr("load_invalid"), error=True)
             self.show_error_dialog(
                 self.tr("load_title"),
                 f"{self.tr('load_invalid')}\n\n{exc}",
             )
             return
-
-        screen_size = metadata.get("record_screen_size")
-        parsed_screen_size = None
-        if isinstance(screen_size, list) and len(screen_size) == 2:
-            parsed_screen_size = (int(screen_size[0]), int(screen_size[1]))
         self.apply_loaded_actions(loaded_actions, record_screen_size=parsed_screen_size)
         self.set_status(self.tr("load_success", count=len(self.actions)))
 
