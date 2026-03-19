@@ -12,6 +12,7 @@ Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/Click
 - Mouse click recording with per-step timing
 - Mouse button-aware recording and playback for left, right, middle, and side buttons
 - Input backend architecture prepared for Windows, macOS, and Linux platform adapters
+- Windows backend now includes an additional low-level XBUTTON hook attempt for side mouse buttons
 - Editable delay values between recorded actions
 - Save and load recordings with a custom `.cfm.json` format
 - Validation for malformed `.cfm.json` files with clearer load errors
