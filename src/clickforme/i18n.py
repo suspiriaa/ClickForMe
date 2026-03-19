@@ -902,6 +902,9 @@ for language_code, updates in PAUSE_TRANSLATION_UPDATES.items():
 
 BUTTON_TRANSLATION_UPDATES = {
     "tr": {
+        "stat_input": "Girdi Izleyici",
+        "stat_input_idle": "Henuz giris algilanmadi",
+        "stat_input_detected": "{button} | ham: {raw}",
         "col_button": "Tuş",
         "mouse_button_left": "Sol",
         "mouse_button_right": "Sağ",
@@ -915,6 +918,9 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Kayıt açıkken yaptığın her fare tuşu kaydedilir.\n- F8 ikinci kez basıldığında oynatma anında durur.\n- F10 oynatmayı duraklatır ve tekrar sürdürür.\n- F9 kayıtlı hareketleri temizler.\n- Her tık hangi monitörde alındıysa o bilgi de saklanır.",
     },
     "en": {
+        "stat_input": "Input Inspector",
+        "stat_input_idle": "No input detected yet",
+        "stat_input_detected": "{button} | raw: {raw}",
         "col_button": "Button",
         "mouse_button_left": "Left",
         "mouse_button_right": "Right",
@@ -928,6 +934,9 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Every mouse button press you make while recording is captured.\n- Pressing F8 a second time stops playback immediately.\n- F10 pauses playback and resumes it on the next press.\n- F9 clears the recorded actions.\n- Each click keeps the monitor information where it was captured.",
     },
     "de": {
+        "stat_input": "Eingabe-Inspektor",
+        "stat_input_idle": "Noch keine Eingabe erkannt",
+        "stat_input_detected": "{button} | roh: {raw}",
         "col_button": "Taste",
         "mouse_button_left": "Links",
         "mouse_button_right": "Rechts",
@@ -941,6 +950,9 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Jeder Maustastendruck während der Aufzeichnung wird erfasst.\n- Wenn du F8 erneut drückst, wird die Wiedergabe sofort gestoppt.\n- F10 pausiert die Wiedergabe und setzt sie beim nächsten Druck fort.\n- F9 löscht die aufgezeichneten Aktionen.\n- Jeder Klick speichert auch den Monitor, auf dem er erfasst wurde.",
     },
     "es": {
+        "stat_input": "Inspector de Entrada",
+        "stat_input_idle": "Aun no se detecto ninguna entrada",
+        "stat_input_detected": "{button} | bruto: {raw}",
         "col_button": "Botón",
         "mouse_button_left": "Izquierdo",
         "mouse_button_right": "Derecho",
@@ -954,6 +966,9 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Se captura cada botón del ratón que pulses mientras grabas.\n- Si pulsas F8 por segunda vez, la reproducción se detiene al instante.\n- F10 pausa la reproducción y la reanuda al volver a pulsarlo.\n- F9 limpia las acciones grabadas.\n- Cada clic conserva la información del monitor donde fue capturado.",
     },
     "ru": {
+        "stat_input": "Инспектор Ввода",
+        "stat_input_idle": "Ввод пока не обнаружен",
+        "stat_input_detected": "{button} | raw: {raw}",
         "col_button": "Кнопка",
         "mouse_button_left": "Левая",
         "mouse_button_right": "Правая",
@@ -967,6 +982,9 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Во время записи сохраняется каждое нажатие кнопки мыши.\n- Повторное нажатие F8 мгновенно останавливает воспроизведение.\n- F10 ставит воспроизведение на паузу и продолжает его при следующем нажатии.\n- F9 очищает записанные действия.\n- Для каждого клика сохраняется информация о мониторе, на котором он был записан.",
     },
     "fr": {
+        "stat_input": "Inspecteur d'Entree",
+        "stat_input_idle": "Aucune entree detectee pour le moment",
+        "stat_input_detected": "{button} | brut : {raw}",
         "col_button": "Bouton",
         "mouse_button_left": "Gauche",
         "mouse_button_right": "Droit",
@@ -980,6 +998,9 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Chaque pression sur un bouton de la souris pendant l'enregistrement est capturée.\n- Appuyer une seconde fois sur F8 arrête immédiatement la lecture.\n- F10 met la lecture en pause et la reprend à l'appui suivant.\n- F9 efface les actions enregistrées.\n- Chaque clic conserve aussi les informations du moniteur sur lequel il a été capturé.",
     },
     "it": {
+        "stat_input": "Ispettore Input",
+        "stat_input_idle": "Nessun input rilevato finora",
+        "stat_input_detected": "{button} | grezzo: {raw}",
         "col_button": "Pulsante",
         "mouse_button_left": "Sinistro",
         "mouse_button_right": "Destro",
@@ -993,6 +1014,9 @@ BUTTON_TRANSLATION_UPDATES = {
         "tips_text": "- Durante la registrazione viene salvata ogni pressione di un pulsante del mouse.\n- Premendo F8 una seconda volta la riproduzione si ferma subito.\n- F10 mette in pausa la riproduzione e la riprende alla pressione successiva.\n- F9 cancella le azioni registrate.\n- Ogni clic conserva anche le informazioni del monitor su cui è stato registrato.",
     },
     "pt": {
+        "stat_input": "Inspetor de Entrada",
+        "stat_input_idle": "Nenhuma entrada detectada ainda",
+        "stat_input_detected": "{button} | bruto: {raw}",
         "col_button": "Botão",
         "mouse_button_left": "Esquerdo",
         "mouse_button_right": "Direito",

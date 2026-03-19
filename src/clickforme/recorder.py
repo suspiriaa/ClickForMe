@@ -23,10 +23,12 @@ class Recorder:
         self,
         on_action: Callable[[RecordedAction], None],
         *,
+        on_input: Callable[[str], None] | None = None,
         monitor_unknown_label: str = "Unknown",
         primary_suffix: str = "Primary",
     ) -> None:
         self.on_action = on_action
+        self.on_input = on_input
         self.monitor_unknown_label = monitor_unknown_label
         self.primary_suffix = primary_suffix
         self.last_action_time = 0.0
@@ -62,6 +64,8 @@ class Recorder:
 
         now = time.perf_counter()
         click_button = normalize_mouse_button(button)
+        if self.on_input is not None:
+            self.on_input(click_button)
         with self.lock:
             if self.pending_action is not None:
                 if self._can_merge_click(self.pending_action, x, y, click_button, now):

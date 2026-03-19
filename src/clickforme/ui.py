@@ -19,7 +19,7 @@ from .i18n import (
     TRANSLATIONS,
 )
 from .models import MonitorInfo, RecordedAction
-from .mouse_buttons import format_mouse_action_label
+from .mouse_buttons import format_mouse_action_label, format_mouse_button_label
 from .player import Player
 from .recorder import Recorder
 from .screen_utils import (
@@ -57,6 +57,7 @@ class ClickForMeApp:
         self.monitor_value_label: ttk.Label | None = None
         self.record_status_value_label: ttk.Label | None = None
         self.human_status_value_label: ttk.Label | None = None
+        self.input_status_value_label: ttk.Label | None = None
         self.logo_image: tk.PhotoImage | None = None
         self.header_logo_image: tk.PhotoImage | None = None
         self.last_playback_error: str | None = None
@@ -69,6 +70,7 @@ class ClickForMeApp:
         )
         self.recorder = Recorder(
             self.handle_recorded_action,
+            on_input=self.handle_raw_mouse_input,
             monitor_unknown_label=self.tr("monitor_unknown"),
             primary_suffix=self.tr("monitor_primary"),
         )
@@ -81,6 +83,7 @@ class ClickForMeApp:
         self.human_var = tk.BooleanVar(value=True)
         self.selected_delay_var = tk.StringVar(value="")
         self.language_var = tk.StringVar(value="TR")
+        self.last_input_var = tk.StringVar(value=self.tr("stat_input_idle"))
 
         self.setup_style()
         self.load_app_logo()
@@ -237,6 +240,7 @@ class ClickForMeApp:
         self.record_status_value_label = self.build_stat_card(stats, self.tr("stat_record"), self.tr("stat_record_value"), 0)
         self.monitor_value_label = self.build_stat_card(stats, self.tr("stat_monitors"), self.monitor_summary_text(), 1)
         self.human_status_value_label = self.build_stat_card(stats, self.tr("stat_human"), self.tr("stat_human_on") if self.human_var.get() else self.tr("stat_human_off"), 2)
+        self.input_status_value_label = self.build_stat_card(stats, self.tr("stat_input"), self.last_input_var.get(), 3)
 
         options = ttk.Frame(control_card, style="Card.TFrame")
         options.pack(fill="x", pady=(0, 6))
@@ -371,8 +375,23 @@ class ClickForMeApp:
                 text=self.tr("stat_human_on") if self.human_var.get() else self.tr("stat_human_off")
             )
 
+    def set_input_status_card(self, text: str) -> None:
+        self.last_input_var.set(text)
+        if self.input_status_value_label is not None:
+            self.input_status_value_label.configure(text=text)
+
     def on_human_toggle(self) -> None:
         self.set_human_status_card()
+
+    def handle_raw_mouse_input(self, raw_button: str) -> None:
+        self.safe_ui(
+            self.set_input_status_card,
+            self.tr(
+                "stat_input_detected",
+                button=format_mouse_button_label(raw_button, self.tr),
+                raw=raw_button,
+            ),
+        )
 
     def open_link(self, url: str) -> None:
         if not url:
@@ -389,6 +408,7 @@ class ClickForMeApp:
         self.recorder.primary_suffix = self.tr("monitor_primary")
         self.recorder.monitor_unknown_label = self.tr("monitor_unknown")
         self.status_var.set(self.tr("status_ready"))
+        self.last_input_var.set(self.tr("stat_input_idle"))
         self.build_ui()
 
     def start_hotkeys(self) -> None:
