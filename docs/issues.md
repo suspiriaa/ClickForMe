@@ -4,12 +4,12 @@ These issues are a strong starting set for MVP and early post-MVP development.
 
 ## MVP
 
-1. Add unit tests for serializer payload parsing and save/load round-trips
-2. Add unit tests for proportional coordinate conversion across screen sizes
-3. Add localization QA checks for translation completeness and placeholder safety
-4. Improve playback error reporting and user-facing status messages
-5. Validate `.cfm.json` files before loading them into the app
-6. Add smoke-test guidance for local development and pre-release checks
+1. Expand automated tests beyond serializer and coordinate coverage
+2. Add localization QA checks for translation completeness and placeholder safety
+3. Improve playback error reporting and user-facing status messages
+4. Add explicit JSON schema documentation for `.cfm.json` files
+5. Add smoke-test guidance for local development and pre-release checks
+6. Add pause and resume support during playback
 
 ## Packaging
 
@@ -20,7 +20,7 @@ These issues are a strong starting set for MVP and early post-MVP development.
 
 9. Add drag-and-drop loading for `.cfm.json` files
 10. Add per-recording metadata such as title and notes
-11. Add pause and resume support during playback
+11. Add right-click, double-click, or richer action support
 
 ## Nice Follow-Ups
 

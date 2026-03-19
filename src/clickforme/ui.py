@@ -14,6 +14,8 @@ from tkinter import filedialog, messagebox, ttk
 import pyautogui
 from pynput import keyboard, mouse
 
+from .serializer import RecordingValidationError, load_recording_with_metadata, save_recording
+
 
 try:
     ctypes.windll.user32.SetProcessDPIAware()
@@ -1562,15 +1564,17 @@ class ClickForMeApp:
         )
         if not path:
             return
-        payload = {
-            "app": "Click For Me",
-            "version": 1,
-            "language": self.language,
-            "record_screen_size": list(self.record_screen_size),
-            "actions": [self.action_to_dict(action) for action in self.actions],
-        }
-        with open(path, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, ensure_ascii=False, indent=2)
+        try:
+            save_recording(
+                Path(path),
+                self.actions,
+                language=self.language,
+                record_screen_size=self.record_screen_size,
+            )
+        except OSError as exc:
+            self.set_status(str(exc), error=True)
+            self.safe_ui(messagebox.showerror, self.tr("save_title"), str(exc))
+            return
         self.set_status(self.tr("save_success"))
 
     def load_actions_from_file(self) -> None:
@@ -1581,34 +1585,21 @@ class ClickForMeApp:
         if not path:
             return
         try:
-            with open(path, "r", encoding="utf-8") as handle:
-                payload = json.load(handle)
-            loaded_actions = []
-            for item in payload["actions"]:
-                loaded_actions.append(
-                    RecordedAction(
-                        index=0,
-                        recorded_x=int(item["recorded_x"]),
-                        recorded_y=int(item["recorded_y"]),
-                        delay=float(item["delay"]),
-                        monitor_device=str(item["monitor_device"]),
-                        monitor_label=str(item["monitor_label"]),
-                        monitor_x_ratio=float(item["monitor_x_ratio"]),
-                        monitor_y_ratio=float(item["monitor_y_ratio"]),
-                        virtual_x_ratio=float(item["virtual_x_ratio"]),
-                        virtual_y_ratio=float(item["virtual_y_ratio"]),
-                    )
-                )
-        except Exception:
+            loaded_actions, metadata = load_recording_with_metadata(Path(path))
+        except (OSError, json.JSONDecodeError, RecordingValidationError) as exc:
             self.set_status(self.tr("load_invalid"), error=True)
-            self.safe_ui(messagebox.showerror, self.tr("load_title"), self.tr("load_invalid"))
+            self.safe_ui(
+                messagebox.showerror,
+                self.tr("load_title"),
+                f"{self.tr('load_invalid')}\n\n{exc}",
+            )
             return
 
         self.actions = []
         for action_index, action in enumerate(loaded_actions, start=1):
             action.index = action_index
             self.actions.append(action)
-        screen_size = payload.get("record_screen_size")
+        screen_size = metadata.get("record_screen_size")
         if isinstance(screen_size, list) and len(screen_size) == 2:
             self.record_screen_size = (int(screen_size[0]), int(screen_size[1]))
         self.refresh_tree()
@@ -1696,8 +1687,10 @@ class ClickForMeApp:
                     break
         except Exception as exc:
             self.set_mode("mode_error", "#8b2740")
-            self.set_status(self.tr("play_error", error=exc), error=True)
-            self.safe_ui(messagebox.showerror, self.tr("play_error_title"), str(exc))
+            action_detail = f"#{action.index}" if 'action' in locals() else "unknown"
+            error_message = f"{type(exc).__name__} during playback at action {action_detail}: {exc}"
+            self.set_status(self.tr("play_error", error=error_message), error=True)
+            self.safe_ui(messagebox.showerror, self.tr("play_error_title"), error_message)
         finally:
             self.playing = False
             self.play_stop_event.set()

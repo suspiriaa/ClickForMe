@@ -12,6 +12,7 @@ Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/Click
 - Mouse click recording with per-step timing
 - Editable delay values between recorded actions
 - Save and load recordings with a custom `.cfm.json` format
+- Validation for malformed `.cfm.json` files with clearer load errors
 - Resolution-aware playback using proportional coordinates
 - Multi-monitor-aware action handling
 - Optional human-like click variation for less rigid movement
@@ -24,6 +25,8 @@ Repository: [github.com/suspiriaa/ClickForMe](https://github.com/suspiriaa/Click
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
+
+For local development, run the thin launcher in `app.py`.
 
 ## Usage
 
@@ -40,6 +43,16 @@ Default hotkeys:
 - `F8` starts or stops playback
 - `F9` clears the current recording
 
+## Tests
+
+Run the current regression checks with:
+
+```powershell
+.\.venv\Scripts\python.exe tests\run_tests.py
+```
+
+Current automated coverage includes serializer round-trips, payload validation, and proportional coordinate resolution.
+
 ## Project Structure
 
 ```text
@@ -55,6 +68,7 @@ ClickForMe/
 |   |-- smoke-test.md
 |   `-- license-note.md
 |-- logos/
+|-- tests/
 `-- src/
     `-- clickforme/
         |-- __init__.py

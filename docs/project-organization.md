@@ -17,6 +17,7 @@ Use this guide to keep future additions consistent as ClickForMe grows.
 - Add new user-facing features to the smallest relevant module first, then wire them into `ui.py`
 - Put reusable logic in `src/clickforme/` instead of expanding `app.py`
 - Keep `app.py` as a thin launcher
+- Put regression tests in `tests/`
 - Put planning, QA, and contributor docs in `docs/`
 - Keep media assets in `logos/` or a future dedicated `assets/` folder
 

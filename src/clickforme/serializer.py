@@ -4,8 +4,26 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from .models import RecordedAction
+
+
+class RecordingValidationError(ValueError):
+    """Raised when a recording payload is missing required structure or values."""
+
+
+REQUIRED_ACTION_FIELDS = (
+    "recorded_x",
+    "recorded_y",
+    "delay",
+    "monitor_device",
+    "monitor_label",
+    "monitor_x_ratio",
+    "monitor_y_ratio",
+    "virtual_x_ratio",
+    "virtual_y_ratio",
+)
 
 
 def action_to_dict(action: RecordedAction) -> dict[str, float | int | str]:
@@ -42,26 +60,31 @@ def build_payload(
 
 def parse_recording_payload(payload: dict[str, object]) -> tuple[list[RecordedAction], dict[str, object]]:
     """Validate a recording payload and return actions with metadata."""
+    _validate_payload_header(payload)
     items = payload["actions"]
     if not isinstance(items, list):
-        raise ValueError("Recording payload is missing an action list.")
+        raise RecordingValidationError("Recording payload is missing an action list.")
 
     loaded_actions: list[RecordedAction] = []
-    for item in items:
+    for action_number, item in enumerate(items, start=1):
         if not isinstance(item, dict):
-            raise ValueError("Recording action must be an object.")
+            raise RecordingValidationError(f"Action #{action_number} must be an object.")
+        _validate_action_fields(item, action_number)
+        delay = _coerce_float(item["delay"], "delay", action_number)
+        if delay < 0:
+            raise RecordingValidationError(f"Action #{action_number} has a negative delay.")
         loaded_actions.append(
             RecordedAction(
                 index=0,
-                recorded_x=int(item["recorded_x"]),
-                recorded_y=int(item["recorded_y"]),
-                delay=float(item["delay"]),
+                recorded_x=_coerce_int(item["recorded_x"], "recorded_x", action_number),
+                recorded_y=_coerce_int(item["recorded_y"], "recorded_y", action_number),
+                delay=delay,
                 monitor_device=str(item["monitor_device"]),
                 monitor_label=str(item["monitor_label"]),
-                monitor_x_ratio=float(item["monitor_x_ratio"]),
-                monitor_y_ratio=float(item["monitor_y_ratio"]),
-                virtual_x_ratio=float(item["virtual_x_ratio"]),
-                virtual_y_ratio=float(item["virtual_y_ratio"]),
+                monitor_x_ratio=_coerce_ratio(item["monitor_x_ratio"], "monitor_x_ratio", action_number),
+                monitor_y_ratio=_coerce_ratio(item["monitor_y_ratio"], "monitor_y_ratio", action_number),
+                virtual_x_ratio=_coerce_ratio(item["virtual_x_ratio"], "virtual_x_ratio", action_number),
+                virtual_y_ratio=_coerce_ratio(item["virtual_y_ratio"], "virtual_y_ratio", action_number),
             )
         )
 
@@ -99,5 +122,61 @@ def load_recording_with_metadata(path: Path) -> tuple[list[RecordedAction], dict
     """Load recording data and extra metadata from disk."""
     payload = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
-        raise ValueError("Recording payload must be a JSON object.")
+        raise RecordingValidationError("Recording payload must be a JSON object.")
     return parse_recording_payload(payload)
+
+
+def _validate_payload_header(payload: dict[str, object]) -> None:
+    app_name = payload.get("app")
+    if app_name is not None and app_name != "Click For Me":
+        raise RecordingValidationError("Recording payload app name is not recognized.")
+
+    version = payload.get("version")
+    if version is not None:
+        try:
+            if int(version) != 1:
+                raise RecordingValidationError("Recording payload version is not supported.")
+        except (TypeError, ValueError) as exc:
+            raise RecordingValidationError("Recording payload version must be an integer.") from exc
+
+    screen_size = payload.get("record_screen_size")
+    if screen_size is None:
+        return
+    if not isinstance(screen_size, list) or len(screen_size) != 2:
+        raise RecordingValidationError("record_screen_size must contain width and height.")
+    width = _coerce_int(screen_size[0], "record_screen_size[0]")
+    height = _coerce_int(screen_size[1], "record_screen_size[1]")
+    if width < 0 or height < 0:
+        raise RecordingValidationError("record_screen_size values must be zero or greater.")
+
+
+def _validate_action_fields(item: dict[str, Any], action_number: int) -> None:
+    missing_fields = [field for field in REQUIRED_ACTION_FIELDS if field not in item]
+    if missing_fields:
+        missing = ", ".join(missing_fields)
+        raise RecordingValidationError(f"Action #{action_number} is missing required fields: {missing}.")
+
+
+def _coerce_int(value: Any, field_name: str, action_number: int | None = None) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError) as exc:
+        context = f"Action #{action_number} field '{field_name}'" if action_number is not None else field_name
+        raise RecordingValidationError(f"{context} must be an integer.") from exc
+
+
+def _coerce_float(value: Any, field_name: str, action_number: int | None = None) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError) as exc:
+        context = f"Action #{action_number} field '{field_name}'" if action_number is not None else field_name
+        raise RecordingValidationError(f"{context} must be a number.") from exc
+
+
+def _coerce_ratio(value: Any, field_name: str, action_number: int) -> float:
+    ratio = _coerce_float(value, field_name, action_number)
+    if not 0.0 <= ratio <= 1.0:
+        raise RecordingValidationError(
+            f"Action #{action_number} field '{field_name}' must be between 0 and 1."
+        )
+    return ratio
