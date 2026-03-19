@@ -33,6 +33,7 @@ def action_to_dict(action: RecordedAction) -> dict[str, float | int | str]:
         "recorded_x": action.recorded_x,
         "recorded_y": action.recorded_y,
         "click_button": action.click_button,
+        "click_count": action.click_count,
         "delay": action.delay,
         "monitor_device": action.monitor_device,
         "monitor_label": action.monitor_label,
@@ -87,6 +88,7 @@ def parse_recording_payload(payload: dict[str, object]) -> tuple[list[RecordedAc
                 monitor_y_ratio=_coerce_ratio(item["monitor_y_ratio"], "monitor_y_ratio", action_number),
                 virtual_x_ratio=_coerce_ratio(item["virtual_x_ratio"], "virtual_x_ratio", action_number),
                 virtual_y_ratio=_coerce_ratio(item["virtual_y_ratio"], "virtual_y_ratio", action_number),
+                click_count=_coerce_click_count(item.get("click_count", 1), action_number),
             )
         )
 
@@ -189,3 +191,10 @@ def _coerce_button_name(value: Any, action_number: int) -> str:
     if not button_name:
         raise RecordingValidationError(f"Action #{action_number} field 'click_button' must be a non-empty string.")
     return button_name
+
+
+def _coerce_click_count(value: Any, action_number: int) -> int:
+    click_count = _coerce_int(value, "click_count", action_number)
+    if click_count < 1:
+        raise RecordingValidationError(f"Action #{action_number} field 'click_count' must be 1 or greater.")
+    return click_count

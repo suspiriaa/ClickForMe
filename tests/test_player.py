@@ -24,6 +24,7 @@ def sample_action() -> RecordedAction:
         monitor_y_ratio=0.5,
         virtual_x_ratio=0.5,
         virtual_y_ratio=0.5,
+        click_count=2,
     )
 
 
@@ -64,7 +65,7 @@ def test_pause_blocks_click_until_resume() -> None:
         _wait_for(lambda: any(item[0] == "click" for item in clicks))
         _wait_for(lambda: not player.playing)
         assert statuses == [(100, 100)]
-        assert ("click", {"button": "right"}) in clicks
+        assert ("click", {"button": "right", "clicks": 2, "interval": 0.12}) in clicks
     finally:
         player.stop()
         player_module.list_monitors = original_list_monitors
@@ -76,13 +77,13 @@ def test_pause_blocks_click_until_resume() -> None:
 
 
 def test_side_button_uses_windows_click_path() -> None:
-    performed: list[int] = []
+    performed: list[tuple[int, int]] = []
     player = Player()
     original_send_xbutton_click = player_module._send_xbutton_click
     try:
-        player_module._send_xbutton_click = lambda button_number: performed.append(button_number)
-        player._perform_click("x2")
-        assert performed == [2]
+        player_module._send_xbutton_click = lambda button_number, click_count=1: performed.append((button_number, click_count))
+        player._perform_click("x2", 2)
+        assert performed == [(2, 2)]
     finally:
         player_module._send_xbutton_click = original_send_xbutton_click
 

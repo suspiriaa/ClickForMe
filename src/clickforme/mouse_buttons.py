@@ -14,3 +14,18 @@ def button_translation_key(button_name: str) -> str:
         return "mouse_button_unknown"
     return f"mouse_button_{normalized}"
 
+
+def format_mouse_button_label(button_name: str, translate) -> str:
+    translation_key = button_translation_key(button_name)
+    translated = translate(translation_key)
+    if translated == translation_key:
+        normalized = button_name.strip().lower()
+        return normalized if normalized else translate("mouse_button_unknown")
+    return translated
+
+
+def format_mouse_action_label(button_name: str, click_count: int, translate) -> str:
+    button_label = format_mouse_button_label(button_name, translate)
+    if click_count <= 1:
+        return button_label
+    return translate("mouse_action_repeat_format", button=button_label, count=click_count)

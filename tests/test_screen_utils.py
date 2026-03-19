@@ -22,6 +22,7 @@ def test_resolve_playback_target_prefers_matching_monitor() -> None:
         monitor_y_ratio=0.5,
         virtual_x_ratio=0.8,
         virtual_y_ratio=0.8,
+        click_count=1,
     )
     monitors = [
         MonitorInfo("DISPLAY1", "Display 1", 0, 0, 1920, 1080, True),

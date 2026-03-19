@@ -27,3 +27,4 @@ class RecordedAction:
     monitor_y_ratio: float
     virtual_x_ratio: float
     virtual_y_ratio: float
+    click_count: int = 1

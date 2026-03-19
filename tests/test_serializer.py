@@ -30,6 +30,7 @@ def sample_action() -> RecordedAction:
         monitor_y_ratio=0.25,
         virtual_x_ratio=0.4,
         virtual_y_ratio=0.2,
+        click_count=2,
     )
 
 
@@ -58,6 +59,7 @@ def test_round_trip_save_and_load_preserves_payload() -> None:
     loaded = loaded_actions[0]
     assert (loaded.recorded_x, loaded.recorded_y) == (320, 240)
     assert loaded.click_button == "right"
+    assert loaded.click_count == 2
     assert loaded.delay == 0.5
     assert loaded.monitor_device == "DISPLAY1"
     assert metadata["language"] == "tr"
@@ -73,8 +75,10 @@ def test_parse_rejects_missing_action_fields() -> None:
 def test_parse_defaults_legacy_recordings_to_left_button() -> None:
     payload = build_payload([sample_action()])
     del payload["actions"][0]["click_button"]
+    del payload["actions"][0]["click_count"]
     actions, _metadata = parse_recording_payload(payload)
     assert actions[0].click_button == "left"
+    assert actions[0].click_count == 1
 
 
 def test_parse_rejects_out_of_range_ratio() -> None:

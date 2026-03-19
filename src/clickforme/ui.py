@@ -19,7 +19,7 @@ from .i18n import (
     TRANSLATIONS,
 )
 from .models import MonitorInfo, RecordedAction
-from .mouse_buttons import button_translation_key
+from .mouse_buttons import format_mouse_action_label
 from .player import Player
 from .recorder import Recorder
 from .screen_utils import (
@@ -568,7 +568,7 @@ class ClickForMeApp:
                 "end",
                 values=(
                     action.index,
-                    self.tr(button_translation_key(action.click_button)),
+                    format_mouse_action_label(action.click_button, action.click_count, self.tr),
                     action.monitor_label,
                     f"{action.recorded_x}, {action.recorded_y}",
                     f"{action.delay:.2f}",
@@ -679,7 +679,7 @@ class ClickForMeApp:
             self.tr(
                 "recorded_action",
                 index=predicted_index,
-                button=self.tr(button_translation_key(action.click_button)),
+                button=format_mouse_action_label(action.click_button, action.click_count, self.tr),
                 x=action.recorded_x,
                 y=action.recorded_y,
                 delay=action.delay,

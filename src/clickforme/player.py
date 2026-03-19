@@ -121,7 +121,7 @@ class Player:
                     if human_like:
                         self._sleep_with_cancel(random.uniform(0.03, 0.08))
                     self._wait_if_paused()
-                    self._perform_click(action.click_button)
+                    self._perform_click(action.click_button, action.click_count)
                     if self.on_status is not None:
                         self.on_status(action, click_x, click_y)
                 if not loop:
@@ -152,16 +152,16 @@ class Player:
         while self.pause_event.is_set() and not self.stop_event.is_set():
             time.sleep(0.02)
 
-    def _perform_click(self, button_name: str) -> None:
+    def _perform_click(self, button_name: str, click_count: int = 1) -> None:
         normalized = button_name.strip().lower()
         if normalized in {"left", "right", "middle"}:
-            pyautogui.click(button=normalized)
+            pyautogui.click(button=normalized, clicks=click_count, interval=0.12 if click_count > 1 else 0.0)
             return
         if normalized == "x1":
-            _send_xbutton_click(1)
+            _send_xbutton_click(1, click_count)
             return
         if normalized == "x2":
-            _send_xbutton_click(2)
+            _send_xbutton_click(2, click_count)
             return
         raise ValueError(f"Unsupported mouse button for playback: {button_name}")
 
@@ -178,7 +178,10 @@ XBUTTON1 = 0x0001
 XBUTTON2 = 0x0002
 
 
-def _send_xbutton_click(button_number: int) -> None:
+def _send_xbutton_click(button_number: int, click_count: int = 1) -> None:
     x_button = XBUTTON1 if button_number == 1 else XBUTTON2
-    windll.user32.mouse_event(MOUSEEVENTF_XDOWN, 0, 0, x_button, 0)
-    windll.user32.mouse_event(MOUSEEVENTF_XUP, 0, 0, x_button, 0)
+    for click_index in range(max(1, click_count)):
+        windll.user32.mouse_event(MOUSEEVENTF_XDOWN, 0, 0, x_button, 0)
+        windll.user32.mouse_event(MOUSEEVENTF_XUP, 0, 0, x_button, 0)
+        if click_index + 1 < click_count:
+            time.sleep(0.12)
