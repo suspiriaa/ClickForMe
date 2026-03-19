@@ -2,9 +2,17 @@
 
 from .base import MouseClickEvent, MouseInputBackend
 from .factory import create_mouse_input_backend
+from .generic_pynput import PynputMouseBackend
+from .linux import LinuxMouseBackend
+from .macos import MacOSMouseBackend
+from .windows import WindowsMouseBackend
 
 __all__ = [
     "MouseClickEvent",
     "MouseInputBackend",
     "create_mouse_input_backend",
+    "PynputMouseBackend",
+    "WindowsMouseBackend",
+    "MacOSMouseBackend",
+    "LinuxMouseBackend",
 ]

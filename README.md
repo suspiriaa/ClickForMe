@@ -77,6 +77,13 @@ ClickForMe/
         |-- __init__.py
         |-- i18n.py
         |-- input_backends/
+        |   |-- __init__.py
+        |   |-- base.py
+        |   |-- factory.py
+        |   |-- generic_pynput.py
+        |   |-- linux.py
+        |   |-- macos.py
+        |   `-- windows.py
         |-- main.py
         |-- models.py
         |-- mouse_buttons.py
@@ -99,7 +106,12 @@ ClickForMe/
 - `serializer.py`: save and load support for `.cfm.json`
 - `screen_utils.py`: monitor detection and coordinate conversion
 - `i18n.py`: translation catalog, language options, and UI copy helpers
-- `input_backends/`: platform-specific mouse input adapters behind a shared backend interface
+- `input_backends/base.py`: shared backend protocol and normalized click event model
+- `input_backends/factory.py`: runtime backend selection by platform
+- `input_backends/generic_pynput.py`: current cross-platform fallback backend
+- `input_backends/windows.py`: Windows backend entry point, currently delegating to the generic backend
+- `input_backends/macos.py`: macOS backend entry point, currently delegating to the generic backend
+- `input_backends/linux.py`: Linux backend entry point, currently delegating to the generic backend
 - `ui_actions.py`: shared button and hotkey action definitions for the desktop UI
 - `ui_selection.py`: selection text and action-editing helpers for the recording list
 - `ui_storage.py`: save/load helpers that bridge UI flows with serializer validation
