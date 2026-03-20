@@ -15,7 +15,7 @@ LANGUAGE_OPTIONS = {
     "PT": "pt",
 }
 REPOSITORY_URL = "https://github.com/suspiriaa/ClickForMe"
-PATREON_URL = ""
+PATREON_URL = "https://www.patreon.com/cw/Tonuce"
 BUY_ME_A_COFFEE_URL = ""
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 APP_LOGO_PATH = PROJECT_ROOT / "logos" / "app-logo.png"

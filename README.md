@@ -165,6 +165,10 @@ ClickForMe is intended for legitimate desktop workflow automation and repetitive
 - Do not position or distribute it as a cheating, stealth, or malicious utility.
 - Review your local rules, platform policies, or workplace requirements before using automation tools.
 
+## Support
+
+If you would like to support ongoing development, you can follow the project on [Patreon](https://www.patreon.com/cw/Tonuce).
+
 ## License
 
 This repository uses the MIT License. See [LICENSE](LICENSE).
