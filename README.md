@@ -14,8 +14,13 @@ Current package version: `0.1.0`
 
 ## Demo
 
-- [Recording and playback demo](screenshots/click.mp4)
-- [Language switching demo](screenshots/lang.mp4)
+### Recording and Playback
+
+![Recording and playback demo](screenshots/click.gif)
+
+### Language Switching
+
+![Language switching demo](screenshots/lang.gif)
 
 ## Features
 
@@ -96,7 +101,9 @@ ClickForMe/
 |   |-- release-notes-v0.1.0.md
 |   `-- smoke-test.md
 |-- screenshots/
+|   |-- click.gif
 |   |-- click.mp4
+|   |-- lang.gif
 |   |-- lang.mp4
 |   `-- ss-1.png
 |-- logos/
