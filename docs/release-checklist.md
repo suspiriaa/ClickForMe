@@ -1,6 +1,6 @@
-# First Release Checklist
+# Release Checklist
 
-Use this checklist before publishing the first public version of ClickForMe.
+Use this checklist before publishing a new public version of ClickForMe.
 
 ## Product Readiness
 
@@ -17,21 +17,21 @@ Use this checklist before publishing the first public version of ClickForMe.
 - Confirm [LICENSE](../LICENSE) is present and accurate
 - Review [docs/localization.md](localization.md)
 - Confirm `pytest` passes locally and in GitHub Actions
-- Add screenshots or a short demo GIF
-- Open or triage starter GitHub issues from the roadmap
-- Set repository description and topics in GitHub settings
+- Make sure screenshots and demo GIFs still reflect the current UI
+- Review open GitHub issues and milestone priorities
+- Confirm repository description and topics are up to date
 
 ## Packaging Readiness
 
 - Confirm [pyproject.toml](../pyproject.toml) metadata is correct
-- Add packaging metadata for a Windows executable build
-- Test the packaged build on a clean Windows machine
+- Verify the current packaging plan for Windows distribution
+- Test the packaged build on a clean Windows machine when packaging is available
 - Confirm required dependencies are bundled correctly
 - Check global hotkeys and playback permissions on a non-dev machine
 
 ## Release Steps
 
 - Review and update [CHANGELOG.md](../CHANGELOG.md)
-- Tag the first release
-- Publish the GitHub release
-- Optionally announce support links only after they are ready
+- Tag the release version
+- Publish or update the GitHub release notes
+- Announce support links only if they are active and accurate

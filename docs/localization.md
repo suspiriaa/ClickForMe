@@ -4,7 +4,7 @@ ClickForMe keeps all UI text in the `TRANSLATIONS` catalog inside [i18n.py](../s
 
 Translations should use the natural writing system of each language.
 
-- Turkish should use Turkish characters such as `ç`, `ğ`, `ı`, `İ`, `ö`, `ş`, `ü`
+- Turkish should use native Turkish characters consistently and avoid ASCII fallbacks or transliteration
 - Russian should use Cyrillic text, not transliteration
 - French, Italian, German, Spanish, and Portuguese should keep their native accented characters where appropriate
 
