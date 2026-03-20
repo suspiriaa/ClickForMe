@@ -102,9 +102,7 @@ ClickForMe/
 |   `-- smoke-test.md
 |-- screenshots/
 |   |-- click.gif
-|   |-- click.mp4
 |   |-- lang.gif
-|   |-- lang.mp4
 |   `-- ss-1.png
 |-- logos/
 |-- tests/
