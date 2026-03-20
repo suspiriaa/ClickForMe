@@ -12,6 +12,11 @@ Current package version: `0.1.0`
 
 ![ClickForMe main window](screenshots/ss-1.png)
 
+## Demo
+
+- [Recording and playback demo](screenshots/click.mp4)
+- [Language switching demo](screenshots/lang.mp4)
+
 ## Features
 
 - Global hotkeys for starting, stopping, replaying, and clearing recordings
@@ -91,6 +96,8 @@ ClickForMe/
 |   |-- release-notes-v0.1.0.md
 |   `-- smoke-test.md
 |-- screenshots/
+|   |-- click.mp4
+|   |-- lang.mp4
 |   `-- ss-1.png
 |-- logos/
 |-- tests/
