@@ -1,0 +1,45 @@
+name: Feature request
+description: Suggest an improvement or new capability for ClickForMe.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing an idea. Clear use cases help a lot.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow need
+      description: What problem are you trying to solve?
+      placeholder: "Loading recordings is slower than it needs to be during repeated testing."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the feature you would like to see.
+      placeholder: "Allow dragging a .cfm.json file directly onto the app window."
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Mention any workaround or alternative you already tried.
+      placeholder: "Using the Load button works, but adds extra steps."
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Add screenshots, examples, or related workflows if helpful.
+    validations:
+      required: false
