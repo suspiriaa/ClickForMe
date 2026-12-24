@@ -21,8 +21,8 @@ def fresh_backends(monkeypatch):
 
 @pytest.mark.parametrize(("system", "backend"), [("Darwin", "MacOSMouseBackend"), ("Linux", "LinuxMouseBackend")])
 def test_package_imports_without_windows_ctypes(fresh_backends, monkeypatch, system: str, backend: str) -> None:
-    # On macOS and Linux, ctypes has no WINFUNCTYPE and no windll. pynput loads its
-    # own platform backend there, so import it first and simulate only our code.
+    # Simulate macOS/Linux ctypes (no WINFUNCTYPE, no windll). pynput loads its own
+    # platform backend there, so import it first and simulate only our code.
     importlib.import_module("pynput.mouse")
     importlib.import_module("pynput.keyboard")
     monkeypatch.delattr(ctypes, "WINFUNCTYPE", raising=False)

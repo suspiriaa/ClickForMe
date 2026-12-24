@@ -43,7 +43,8 @@ def backend(monkeypatch) -> WindowsMouseBackend:
     return instance
 
 
-def test_mouse_events_including_side_buttons_come_from_pynput(backend: WindowsMouseBackend) -> None:
+def test_mouse_input_is_delegated_to_the_pynput_backend(backend: WindowsMouseBackend) -> None:
+    # Side buttons included: see test_generic_pynput.test_windows_side_buttons_map_to_x1_and_x2.
     def on_click(event) -> None: ...
     def on_scroll(event) -> None: ...
     def on_input(text) -> None: ...

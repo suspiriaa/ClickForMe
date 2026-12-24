@@ -114,7 +114,7 @@ def test_plays_every_action_type_in_order(gui: FakePyautogui) -> None:
     assert run.player.playing is False
 
 
-def test_human_like_moves_take_time(gui: FakePyautogui) -> None:
+def test_human_like_moves_use_an_eased_duration(gui: FakePyautogui) -> None:
     Run().play([action()], human_like=True).wait()
 
     (_, _, _, duration) = next(call for call in gui.calls if call[0] == "move")

@@ -207,11 +207,14 @@ def test_start_and_stop_manage_listeners(setup) -> None:
 
 def test_single_click_is_published_once_the_double_click_window_passes(setup) -> None:
     recorder, _backend, actions = setup
+    recorder.DOUBLE_CLICK_INTERVAL = 0.5  # wide enough that a slow runner cannot pass it before the check
     recorder.start()
 
     press(recorder, 100, 200)
-    assert actions == []
-    time.sleep(0.3)
+    assert actions == []  # still waiting for a possible second click
+    deadline = time.monotonic() + 3
+    while not actions and time.monotonic() < deadline:
+        time.sleep(0.02)
 
     assert [(a.click_button, a.click_count, a.recorded_x, a.recorded_y) for a in actions] == [("left", 1, 100, 200)]
 
