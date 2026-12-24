@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import queue
+from dataclasses import replace
 
 from .mouse_buttons import format_action_label
 from .models import RecordedAction
@@ -55,3 +56,34 @@ def drain_action_queue(pending: queue.Queue[object], actions: list[RecordedActio
             item.index = len(actions) + 1
             actions.append(item)
         refreshed = True
+
+
+def _reindexed(actions: list[RecordedAction]) -> list[RecordedAction]:
+    """Return copies of ``actions`` numbered from 1, leaving the originals untouched."""
+    return [replace(action, index=position) for position, action in enumerate(actions, start=1)]
+
+
+def move_action(actions: list[RecordedAction], index: int, offset: int) -> tuple[list[RecordedAction], int]:
+    """Move the step at ``index`` by ``offset`` places; return the new list and the step's new index.
+
+    Moving past the first or last step changes nothing. Raises ``IndexError``
+    for an ``index`` outside the list.
+    """
+    if not 0 <= index < len(actions):
+        raise IndexError(f"No step at index {index}.")
+    target = index + offset
+    reordered = list(actions)
+    if 0 <= target < len(actions):
+        reordered.insert(target, reordered.pop(index))
+    else:
+        target = index
+    return _reindexed(reordered), target
+
+
+def duplicate_action(actions: list[RecordedAction], index: int) -> tuple[list[RecordedAction], int]:
+    """Insert a copy of the step at ``index`` right after it; return the new list and the copy's index."""
+    if not 0 <= index < len(actions):
+        raise IndexError(f"No step at index {index}.")
+    expanded = list(actions)
+    expanded.insert(index + 1, replace(actions[index]))
+    return _reindexed(expanded), index + 1
