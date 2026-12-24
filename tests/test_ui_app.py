@@ -941,12 +941,13 @@ def test_settings_save_error_is_shown_in_status(app, settings_store: FakeSetting
 
 def test_close_saves_window_geometry(app, settings_store: FakeSettingsStore) -> None:
     app.root.deiconify()
-    app.root.geometry("1200x800+30+40")
+    # Small enough for a 1024x768 CI screen, where Windows shrinks larger windows to fit.
+    app.root.geometry("900x640+30+40")
     pump(app)
 
     app.on_close()
 
-    assert settings_store.saved[-1].window_geometry.startswith("1200x800")
+    assert settings_store.saved[-1].window_geometry.startswith("900x640")
 
 
 def test_close_still_closes_when_settings_cannot_be_saved(app, settings_store: FakeSettingsStore, caplog) -> None:
