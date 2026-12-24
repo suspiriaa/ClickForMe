@@ -30,6 +30,25 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run ClickForMe?
+      options:
+        - Windows app (portable zip from Releases)
+        - From source (python app.py)
+    validations:
+      required: true
+
+  - type: input
+    id: display
+    attributes:
+      label: Display setup
+      description: Number of monitors and their Windows scaling, if the bug involves click positions.
+      placeholder: "Example: 2 monitors, 1920x1080 at 100% + 2560x1440 at 150%"
+    validations:
+      required: false
+
   - type: textarea
     id: summary
     attributes:
@@ -71,7 +90,6 @@ body:
     id: logs
     attributes:
       label: Error messages or screenshots
-      description: Paste error text or add screenshots if available.
-      render: shell
+      description: Paste error text or drag screenshots here if available.
     validations:
       required: false
