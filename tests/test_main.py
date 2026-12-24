@@ -31,6 +31,7 @@ class FakeTray:
     start_result = True
     registered: bool | None = True
     quit_works = True
+    stop_works = True
 
     def __init__(self, icon_path, labels, on_show, on_toggle_playback, on_quit, **kwargs) -> None:
         self.on_quit = on_quit
@@ -52,13 +53,15 @@ class FakeTray:
             self.on_quit()
         return True
 
-    def stop(self) -> None:
-        self.running = False
+    def stop(self) -> bool:
+        self.running = not FakeTray.stop_works
+        return FakeTray.stop_works
 
 
 @pytest.fixture
 def fake_tray(monkeypatch):
-    FakeTray.start_result, FakeTray.registered, FakeTray.quit_works = True, True, True
+    FakeTray.start_result, FakeTray.registered = True, True
+    FakeTray.quit_works, FakeTray.stop_works = True, True
     monkeypatch.setattr(main_module.tray, "TrayController", FakeTray)
     return FakeTray
 
@@ -79,7 +82,7 @@ def test_self_test_passes_and_skips_the_ui(quiet_startup: list[str], fake_tray) 
 
 @pytest.mark.parametrize(
     "broken",
-    ["start_result", "registered", "quit_works"],
+    ["start_result", "registered", "quit_works", "stop_works"],
 )
 def test_self_test_fails_when_tray_misbehaves(quiet_startup: list[str], fake_tray, broken: str) -> None:
     setattr(fake_tray, broken, False)

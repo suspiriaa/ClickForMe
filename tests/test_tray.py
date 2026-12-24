@@ -10,12 +10,12 @@ import pytest
 Image = pytest.importorskip("PIL.Image")
 
 from clickforme import tray
-from clickforme.tray import TrayController
+from clickforme.tray import CallbackQueue, TrayController
 
 LABELS = {"tray_show": "Göster", "tray_play": "Oynat / Durdur", "tray_quit": "Çıkış"}
 
 
-# --- a fake pystray that behaves like the Win32 backend -----------------------
+# --- a fake pystray that behaves like its Win32 backend ------------------------
 
 
 class FakeMenuItem:
@@ -40,19 +40,29 @@ class FakeMenu:
 
 
 class FakeIcon:
+    """Mirrors pystray 0.19.5: run() first starts a non-daemon setup thread that
+    waits on ``_Icon__queue`` until the loop is ready; stop() is a no-op until
+    then; the loop hides the icon on its way out."""
+
     instances: list["FakeIcon"] = []
     fail_on_init = False
     fail_on_run = False
     fail_on_show = False
+    ready_delay = 0.0
+    ignore_stop = False
 
     def __init__(self, name, icon=None, title=None, menu=None):
         if FakeIcon.fail_on_init:
             raise OSError("no shell")
         self.name, self.icon, self.title, self.menu = name, icon, title, menu
+        self._Icon__queue: queue.Queue = queue.Queue()
+        self._running = False
         self._visible = False
+        self.ever_visible = False
         self.update_menu_calls = 0
         self.notifications: list[tuple[str, str | None]] = []
         self.run_thread: threading.Thread | None = None
+        self.setup_thread: threading.Thread | None = None
         self._jobs: queue.Queue = queue.Queue()
         FakeIcon.instances.append(self)
 
@@ -65,21 +75,35 @@ class FakeIcon:
         if FakeIcon.fail_on_show:
             raise OSError("Shell_NotifyIcon failed")
         self._visible = value
+        self.ever_visible = self.ever_visible or value
 
     def run(self, setup=None):
         self.run_thread = threading.current_thread()
+
+        def setup_handler():
+            self._Icon__queue.get()
+            setup(self)
+
+        self.setup_thread = threading.Thread(target=setup_handler)  # non-daemon, like pystray
+        self.setup_thread.start()
         if FakeIcon.fail_on_run:
-            raise OSError("RegisterClassEx failed")
-        threading.Thread(target=setup, args=(self,)).start()
-        while True:  # the message loop: runs clicks until stop()
-            job = self._jobs.get()
-            if job is None:
-                self._visible = False
-                return
-            job()
+            raise OSError("CreateWindowEx failed")
+        time.sleep(FakeIcon.ready_delay)
+        self._running = True
+        self._Icon__queue.put(True)  # _mark_ready
+        try:
+            while True:  # the message loop: runs clicks until stopped
+                job = self._jobs.get()
+                if job is None:
+                    return
+                job()
+        finally:
+            self._visible = False
+            self._running = False
 
     def stop(self):
-        self._jobs.put(None)
+        if self._running and not FakeIcon.ignore_stop:
+            self._jobs.put(None)
 
     def click(self, item):
         """Run a menu item on the tray thread, as a real click would."""
@@ -100,9 +124,15 @@ def fake_pystray(monkeypatch):
     module.Icon, module.Menu, module.MenuItem = FakeIcon, FakeMenu, FakeMenuItem
     FakeIcon.instances = []
     FakeIcon.fail_on_init = FakeIcon.fail_on_run = FakeIcon.fail_on_show = False
+    FakeIcon.ignore_stop = False
+    FakeIcon.ready_delay = 0.0
     monkeypatch.setitem(sys.modules, "pystray", module)
     monkeypatch.setattr(sys, "platform", "win32")
-    return module
+    yield module
+    FakeIcon.ignore_stop = False
+    for icon in FakeIcon.instances:  # never leave a fake loop or setup thread behind
+        icon._jobs.put(None)
+        icon._Icon__queue.put(True)
 
 
 @pytest.fixture
@@ -150,10 +180,18 @@ def started(controller: TrayController, controllers: list) -> TrayController:
     return controller
 
 
-def item_by_key(controller: TrayController, key: str) -> FakeMenuItem:
-    icon = FakeIcon.instances[-1]
+def item_by_key(key: str) -> FakeMenuItem:
     index = {"tray_show": 0, "tray_play": 1, "tray_quit": 3}[key]
-    return icon.menu.items[index]
+    return FakeIcon.instances[-1].menu.items[index]
+
+
+def wait_until(predicate, timeout: float = 2.0) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return predicate()
 
 
 # --- availability ----------------------------------------------------------------
@@ -180,15 +218,20 @@ def test_unavailable_off_windows(fake_pystray, monkeypatch, icon_png: Path) -> N
     assert FakeIcon.instances == []
 
 
-def test_icon_creation_failure_marks_unavailable(fake_pystray, icon_png: Path) -> None:
+def test_icon_creation_failure_marks_unavailable_until_a_retry_works(fake_pystray, icon_png: Path, controllers) -> None:
     FakeIcon.fail_on_init = True
     controller = make_controller(icon_png, Calls())
+    controllers.append(controller)
 
     assert controller.start() is False
     assert controller.is_available is False
 
+    FakeIcon.fail_on_init = False
+    assert controller.start() is True
+    assert controller.is_available is True
 
-def test_run_failure_is_reported_quickly(fake_pystray, icon_png: Path) -> None:
+
+def test_run_failure_returns_quickly_and_releases_setup_thread(fake_pystray, icon_png: Path) -> None:
     FakeIcon.fail_on_run = True
     controller = make_controller(icon_png, Calls())
 
@@ -197,15 +240,51 @@ def test_run_failure_is_reported_quickly(fake_pystray, icon_png: Path) -> None:
     assert time.monotonic() - began < 1.0
     assert controller.is_available is False
 
+    icon = FakeIcon.instances[-1]
+    icon.setup_thread.join(2)
+    assert icon.setup_thread.is_alive() is False  # a stuck non-daemon thread would block exit
+    assert icon.ever_visible is False
 
-def test_show_failure_marks_unavailable(fake_pystray, icon_png: Path, controllers) -> None:
+
+def test_show_failure_marks_unavailable_and_ends_loop(fake_pystray, icon_png: Path) -> None:
     FakeIcon.fail_on_show = True
     controller = make_controller(icon_png, Calls())
-    controllers.append(controller)
 
     assert controller.start() is False
     assert controller.is_available is False
+    assert wait_until(lambda: not controller.is_running)
+
+
+def test_start_timeout_never_leaves_an_icon_behind(fake_pystray, icon_png: Path, monkeypatch) -> None:
+    monkeypatch.setattr(tray, "START_TIMEOUT_SECONDS", 0.05)
+    FakeIcon.ready_delay = 0.3
+    controller = make_controller(icon_png, Calls())
+
+    assert controller.start() is False
+
+    icon = FakeIcon.instances[-1]
+    icon.run_thread.join(2)
+    icon.setup_thread.join(2)
+    assert icon.run_thread.is_alive() is False
+    assert icon.setup_thread.is_alive() is False
+    assert icon.ever_visible is False
     assert controller.is_running is False
+
+
+def test_concurrent_start_waits_for_the_same_icon(fake_pystray, icon_png: Path, controllers) -> None:
+    FakeIcon.ready_delay = 0.2
+    controller = make_controller(icon_png, Calls())
+    controllers.append(controller)
+    results: list[bool] = []
+    second = threading.Thread(target=lambda: results.append(controller.start()))
+
+    second.start()
+    results.append(controller.start())
+    second.join(2)
+
+    assert results == [True, True]
+    assert len(FakeIcon.instances) == 1
+    assert FakeIcon.instances[0].visible is True
 
 
 # --- menu --------------------------------------------------------------------------
@@ -226,10 +305,10 @@ def test_start_shows_icon_with_menu_on_its_own_thread(fake_pystray, icon_png: Pa
 
 
 def test_missing_labels_fall_back_to_english(fake_pystray, icon_png: Path, controllers) -> None:
-    controller = started(make_controller(icon_png, Calls(), labels={"tray_show": "Göster"}), controllers)
+    started(make_controller(icon_png, Calls(), labels={"tray_show": "Göster"}), controllers)
 
-    assert item_by_key(controller, "tray_show").text == "Göster"
-    assert item_by_key(controller, "tray_quit").text == tray.DEFAULT_LABELS["tray_quit"]
+    assert item_by_key("tray_show").text == "Göster"
+    assert item_by_key("tray_quit").text == tray.DEFAULT_LABELS["tray_quit"]
 
 
 def test_missing_icon_file_uses_plain_fallback_image(fake_pystray, tmp_path: Path, controllers) -> None:
@@ -251,8 +330,8 @@ def test_update_labels_refreshes_menu_without_mutating_input(fake_pystray, icon_
 
     controller.update_labels(new_labels)
 
-    assert item_by_key(controller, "tray_quit").text == "Quit"
-    assert item_by_key(controller, "tray_show").text == "Göster"
+    assert item_by_key("tray_quit").text == "Quit"
+    assert item_by_key("tray_show").text == "Göster"
     assert FakeIcon.instances[-1].update_menu_calls == 1
     assert new_labels == {"tray_quit": "Quit"}
 
@@ -262,7 +341,7 @@ def test_update_labels_before_start_is_used_at_start(fake_pystray, icon_png: Pat
     controller.update_labels({"tray_play": "Play"})
     started(controller, controllers)
 
-    assert item_by_key(controller, "tray_play").text == "Play"
+    assert item_by_key("tray_play").text == "Play"
 
 
 # --- callbacks -----------------------------------------------------------------------
@@ -271,9 +350,9 @@ def test_update_labels_before_start_is_used_at_start(fake_pystray, icon_png: Pat
 @pytest.mark.parametrize(("key", "name"), [("tray_show", "show"), ("tray_play", "play"), ("tray_quit", "quit")])
 def test_menu_items_route_to_callbacks(fake_pystray, icon_png: Path, controllers, key: str, name: str) -> None:
     calls = Calls()
-    controller = started(make_controller(icon_png, calls), controllers)
+    started(make_controller(icon_png, calls), controllers)
 
-    FakeIcon.instances[-1].click(item_by_key(controller, key))
+    FakeIcon.instances[-1].click(item_by_key(key))
 
     assert calls.names == [name]
     assert calls.threads[0] is FakeIcon.instances[-1].run_thread
@@ -281,14 +360,42 @@ def test_menu_items_route_to_callbacks(fake_pystray, icon_png: Path, controllers
 
 def test_dispatch_marshals_callbacks(fake_pystray, icon_png: Path, controllers) -> None:
     calls, pending = Calls(), []
-    controller = started(make_controller(icon_png, calls, dispatch=pending.append), controllers)
+    started(make_controller(icon_png, calls, dispatch=pending.append), controllers)
 
-    FakeIcon.instances[-1].click(item_by_key(controller, "tray_play"))
+    FakeIcon.instances[-1].click(item_by_key("tray_play"))
 
     assert calls.names == []  # nothing ran on the tray thread
-    pending.pop()()  # what root.after(0, fn) would do on the Tk thread
+    pending.pop()()  # what the UI thread does later
     assert calls.names == ["play"]
     assert calls.threads == [threading.current_thread()]
+
+
+def test_callback_queue_hands_callbacks_to_the_ui_thread(fake_pystray, icon_png: Path, controllers) -> None:
+    calls, handoff = Calls(), CallbackQueue()
+    started(make_controller(icon_png, calls, dispatch=handoff.put), controllers)
+
+    FakeIcon.instances[-1].click(item_by_key("tray_show"))
+    FakeIcon.instances[-1].click(item_by_key("tray_quit"))
+
+    assert calls.names == []
+    assert handoff.run_pending() == 2
+    assert calls.names == ["show", "quit"]
+    assert set(calls.threads) == {threading.current_thread()}
+    assert handoff.run_pending() == 0
+
+
+def test_callback_queue_logs_failing_callbacks_and_continues(caplog) -> None:
+    handoff, ran = CallbackQueue(), []
+
+    def broken() -> None:
+        raise RuntimeError("callback broke")
+
+    handoff.put(broken)
+    handoff.put(lambda: ran.append(True))
+
+    assert handoff.run_pending() == 2
+    assert ran == [True]
+    assert "callback broke" in caplog.text
 
 
 def test_failing_dispatch_is_logged_not_raised(fake_pystray, icon_png: Path, controllers, caplog) -> None:
@@ -297,7 +404,7 @@ def test_failing_dispatch_is_logged_not_raised(fake_pystray, icon_png: Path, con
 
     controller = started(make_controller(icon_png, Calls(), dispatch=broken_dispatch), controllers)
 
-    FakeIcon.instances[-1].click(item_by_key(controller, "tray_show"))
+    FakeIcon.instances[-1].click(item_by_key("tray_show"))
 
     assert "main thread is not in main loop" in caplog.text
     assert controller.is_running is True
@@ -320,52 +427,6 @@ def test_notify_forwards_message(fake_pystray, icon_png: Path, controllers) -> N
     assert FakeIcon.instances[-1].notifications == [("Still running in the tray", tray.DEFAULT_TITLE)]
 
 
-# --- stop ----------------------------------------------------------------------------
-
-
-def test_stop_ends_tray_thread_and_is_idempotent(fake_pystray, icon_png: Path) -> None:
-    controller = make_controller(icon_png, Calls())
-    controller.stop()  # before start: no-op
-    assert controller.start() is True
-    icon = FakeIcon.instances[-1]
-
-    controller.stop()
-    controller.stop()
-
-    assert controller.is_running is False
-    assert icon.visible is False
-    assert icon.run_thread.is_alive() is False
-    assert controller.activate("tray_quit") is False
-
-
-def test_quit_callback_can_stop_from_tray_thread(fake_pystray, icon_png: Path) -> None:
-    holder: dict[str, TrayController] = {}
-    controller = TrayController(
-        icon_png,
-        LABELS,
-        on_show=lambda: None,
-        on_toggle_playback=lambda: None,
-        on_quit=lambda: holder["c"].stop(),
-    )
-    holder["c"] = controller
-    assert controller.start() is True
-    icon = FakeIcon.instances[-1]
-
-    icon.click(icon.menu.items[3])
-    icon.run_thread.join(2)
-
-    assert controller.is_running is False
-    assert icon.run_thread.is_alive() is False
-
-
-def test_can_restart_after_stop(fake_pystray, icon_png: Path, controllers) -> None:
-    controller = started(make_controller(icon_png, Calls()), controllers)
-    controller.stop()
-
-    assert controller.start() is True
-    assert len(FakeIcon.instances) == 2
-
-
 def test_shell_registration_is_unknown_without_win32_backend(fake_pystray, icon_png: Path, controllers) -> None:
     controller = make_controller(icon_png, Calls())
     assert controller.is_registered_with_shell() is None
@@ -374,3 +435,67 @@ def test_shell_registration_is_unknown_without_win32_backend(fake_pystray, icon_
 
     assert controller.is_registered_with_shell() is None  # the fake icon has no window handle
 
+
+# --- stop ----------------------------------------------------------------------------
+
+
+def test_stop_ends_tray_thread_and_is_idempotent(fake_pystray, icon_png: Path) -> None:
+    controller = make_controller(icon_png, Calls())
+    assert controller.stop() is True  # before start: nothing to stop
+    assert controller.start() is True
+    icon = FakeIcon.instances[-1]
+
+    assert controller.stop() is True
+    assert controller.stop() is True
+
+    assert controller.is_running is False
+    assert icon.visible is False
+    assert icon.run_thread.is_alive() is False
+    assert controller.activate("tray_quit") is False
+
+
+def test_stop_reports_a_thread_that_did_not_end(fake_pystray, icon_png: Path, monkeypatch) -> None:
+    monkeypatch.setattr(tray, "STOP_TIMEOUT_SECONDS", 0.05)
+    controller = make_controller(icon_png, Calls())
+    assert controller.start() is True
+    FakeIcon.ignore_stop = True
+
+    assert controller.stop() is False
+    assert controller.is_running is True
+    assert controller.start() is False  # the old icon is still shutting down
+
+    FakeIcon.ignore_stop = False
+    FakeIcon.instances[-1]._jobs.put(None)
+    assert wait_until(lambda: not controller.is_running)
+    assert controller.start() is True
+    controller.stop()
+
+
+def test_quit_callback_can_stop_from_tray_thread(fake_pystray, icon_png: Path) -> None:
+    holder: dict[str, TrayController] = {}
+    stop_results: list[bool] = []
+    controller = TrayController(
+        icon_png,
+        LABELS,
+        on_show=lambda: None,
+        on_toggle_playback=lambda: None,
+        on_quit=lambda: stop_results.append(holder["c"].stop()),
+    )
+    holder["c"] = controller
+    assert controller.start() is True
+    icon = FakeIcon.instances[-1]
+
+    icon.click(icon.menu.items[3])
+
+    assert stop_results == [True]
+    icon.run_thread.join(2)
+    assert icon.run_thread.is_alive() is False
+    assert controller.is_running is False
+
+
+def test_can_restart_after_stop(fake_pystray, icon_png: Path, controllers) -> None:
+    controller = started(make_controller(icon_png, Calls()), controllers)
+    controller.stop()
+
+    assert controller.start() is True
+    assert len(FakeIcon.instances) == 2

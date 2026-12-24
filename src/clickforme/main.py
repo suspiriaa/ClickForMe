@@ -79,8 +79,7 @@ def _check_tray() -> list[str]:
     controller.activate(tray.MENU_QUIT)
     if not quit_requested.is_set():
         failures.append("tray-quit")
-    controller.stop()
-    if controller.is_running:
+    if not controller.stop() or controller.is_running:
         failures.append("tray-stop")
     return failures
 
