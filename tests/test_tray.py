@@ -6,7 +6,8 @@ import types
 from pathlib import Path
 
 import pytest
-from PIL import Image
+
+Image = pytest.importorskip("PIL.Image")
 
 from clickforme import tray
 from clickforme.tray import TrayController
@@ -363,3 +364,13 @@ def test_can_restart_after_stop(fake_pystray, icon_png: Path, controllers) -> No
 
     assert controller.start() is True
     assert len(FakeIcon.instances) == 2
+
+
+def test_shell_registration_is_unknown_without_win32_backend(fake_pystray, icon_png: Path, controllers) -> None:
+    controller = make_controller(icon_png, Calls())
+    assert controller.is_registered_with_shell() is None
+
+    started(controller, controllers)
+
+    assert controller.is_registered_with_shell() is None  # the fake icon has no window handle
+

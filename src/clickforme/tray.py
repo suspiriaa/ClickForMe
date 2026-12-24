@@ -13,6 +13,7 @@ becomes False and the reason is logged. Check it before hiding the main window.
 
 from __future__ import annotations
 
+import ctypes
 import logging
 import sys
 import threading
@@ -181,6 +182,27 @@ class TrayController:
             return False
         item(icon)
         return True
+
+    def is_registered_with_shell(self) -> bool | None:
+        """Ask Windows whether the icon is in the notification area (diagnostics only).
+
+        Returns None when it cannot tell. Relies on pystray's Win32 backend
+        internals: the icon's window handle, and the icon id it registers with
+        (0 in pystray 0.19.5, which passes ``hID`` instead of ``uID``).
+        """
+        icon = self._icon
+        hwnd = getattr(icon, "_hwnd", None)
+        if not hwnd:
+            return None
+        try:
+            from pystray._util import win32
+        except Exception:
+            return None
+        for icon_id in (0, id(icon) & 0xFFFFFFFF):
+            data = win32.NOTIFYICONDATAW(cbSize=ctypes.sizeof(win32.NOTIFYICONDATAW), hWnd=hwnd, uID=icon_id, uFlags=0)
+            if win32.Shell_NotifyIcon(win32.NIM_MODIFY, data):  # changes nothing; fails if absent
+                return True
+        return False
 
     def _create_icon(self) -> tuple[Any, Mapping[str, Any]]:
         pystray = self._pystray

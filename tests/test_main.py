@@ -1,0 +1,108 @@
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+from clickforme import main as main_module
+
+
+@pytest.fixture
+def quiet_startup(monkeypatch, tmp_path: Path) -> list[str]:
+    """Stub logging setup and the UI so main() can run in a test."""
+    events: list[str] = []
+    monkeypatch.setattr(main_module.app_logging, "configure_logging", lambda: events.append("logging") or tmp_path)
+    monkeypatch.setattr(main_module.app_logging, "install_exception_hooks", lambda: events.append("hooks"))
+
+    class FakeApp:
+        def __init__(self) -> None:
+            events.append("ui-created")
+
+        def run(self) -> None:
+            events.append("ui-run")
+
+    fake_ui = types.ModuleType("clickforme.ui")
+    fake_ui.ClickForMeApp = FakeApp
+    monkeypatch.setitem(sys.modules, "clickforme.ui", fake_ui)
+    return events
+
+
+class FakeTray:
+    start_result = True
+    registered: bool | None = True
+    quit_works = True
+
+    def __init__(self, icon_path, labels, on_show, on_toggle_playback, on_quit, **kwargs) -> None:
+        self.on_quit = on_quit
+        self.running = False
+
+    @property
+    def is_running(self) -> bool:
+        return self.running
+
+    def start(self) -> bool:
+        self.running = FakeTray.start_result
+        return FakeTray.start_result
+
+    def is_registered_with_shell(self):
+        return FakeTray.registered
+
+    def activate(self, key: str) -> bool:
+        if FakeTray.quit_works:
+            self.on_quit()
+        return True
+
+    def stop(self) -> None:
+        self.running = False
+
+
+@pytest.fixture
+def fake_tray(monkeypatch):
+    FakeTray.start_result, FakeTray.registered, FakeTray.quit_works = True, True, True
+    monkeypatch.setattr(main_module.tray, "TrayController", FakeTray)
+    return FakeTray
+
+
+def test_main_sets_up_logging_before_creating_the_ui(quiet_startup: list[str]) -> None:
+    main_module.main([])
+
+    assert quiet_startup == ["logging", "hooks", "ui-created", "ui-run"]
+
+
+def test_self_test_passes_and_skips_the_ui(quiet_startup: list[str], fake_tray) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 0
+    assert "ui-created" not in quiet_startup
+
+
+@pytest.mark.parametrize(
+    "broken",
+    ["start_result", "registered", "quit_works"],
+)
+def test_self_test_fails_when_tray_misbehaves(quiet_startup: list[str], fake_tray, broken: str) -> None:
+    setattr(fake_tray, broken, False)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 1
+
+
+def test_self_test_accepts_unknown_shell_registration(quiet_startup: list[str], fake_tray) -> None:
+    fake_tray.registered = None
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 0
+
+
+def test_self_test_fails_when_ui_cannot_be_imported(quiet_startup: list[str], fake_tray, monkeypatch) -> None:
+    monkeypatch.setitem(sys.modules, "clickforme.ui", None)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 1
