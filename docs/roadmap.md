@@ -27,6 +27,7 @@ ClickForMe is a lightweight desktop utility for recording and replaying simple c
 
 - Confirm the macOS build on real hardware, then make its release smoke test blocking
 - Tray icon and drag and drop on macOS and Linux
+- Plural-aware strings (English shows "1 monitors detected") and a wider Button column for long labels such as Russian hotkey names
 - Native-speaker review for the Japanese, Chinese, Korean, and Polish translations and for the newer strings in every language
 - Refresh screenshots and demo GIFs for the new UI
 - Collect real vendor-mouse data with a raw input probe before deciding on vendor-specific button support (see [raw-input-spike.md](raw-input-spike.md))
