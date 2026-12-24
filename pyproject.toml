@@ -25,6 +25,7 @@ dependencies = [
 dev = [
   "pytest>=8.2",
   "pytest-cov>=5",
+  "pytest-timeout>=2.3",
 ]
 build = [
   "pyinstaller>=6,<7",
@@ -52,6 +53,8 @@ pythonpath = ["src"]
 testpaths = ["tests"]
 # fd-level capture intermittently breaks Tk() init on Windows ("Can't find a usable tk.tcl").
 addopts = "--capture=sys"
+# Fail a hung test by name instead of letting CI time out silently.
+timeout = 120
 
 [tool.coverage.run]
 source = ["clickforme"]
