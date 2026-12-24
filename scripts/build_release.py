@@ -89,9 +89,19 @@ def write_zip(folder: Path, archive: Path) -> None:
 
 
 def write_tar_gz(folder: Path, archive: Path) -> None:
-    """Tar ``folder`` keeping file modes and symlinks (PyInstaller uses both on Linux)."""
+    """Tar ``folder`` keeping file modes and symlinks (PyInstaller uses both on Linux).
+
+    Owners are reset to root, so extracting as root does not create files owned
+    by the build machine's user id.
+    """
+
+    def as_root(member: tarfile.TarInfo) -> tarfile.TarInfo:
+        member.uid = member.gid = 0
+        member.uname = member.gname = "root"
+        return member
+
     with tarfile.open(archive, "w:gz") as bundle:
-        bundle.add(folder, arcname=folder.name)
+        bundle.add(folder, arcname=folder.name, filter=as_root)
 
 
 def write_mac_zip(app_bundle: Path, license_file: Path, archive: Path) -> None:

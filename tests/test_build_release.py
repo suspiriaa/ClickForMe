@@ -158,3 +158,14 @@ def test_smoke_timeout_fails(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(build_release.subprocess, "run", hanging_run)
 
     assert build_release.run_smoke_test(layout, timeout=1) == 1
+
+
+def test_tar_archive_does_not_carry_the_builders_user(tmp_path: Path) -> None:
+    app = fake_app(tmp_path)
+    archive = tmp_path / "out.tar.gz"
+
+    build_release.write_tar_gz(app, archive)
+
+    with tarfile.open(archive) as bundle:
+        owners = {(m.uid, m.gid, m.uname, m.gname) for m in bundle.getmembers()}
+    assert owners == {(0, 0, "root", "root")}

@@ -59,11 +59,13 @@ def platform_of(asset_name: str) -> str | None:
 def summarize(releases: Sequence[dict[str, Any]]) -> list[ReleaseRow]:
     rows = []
     for release in releases:
+        if release.get("draft"):  # only visible with a token, and never downloaded
+            continue
         counts = dict.fromkeys(PLATFORMS, 0)
         for item in release.get("assets", []):
             platform = platform_of(str(item.get("name", "")))
             if platform is not None:
-                counts[platform] += int(item.get("download_count", 0))
+                counts[platform] += int(item.get("download_count") or 0)
         rows.append(ReleaseRow(str(release.get("tag_name", "?")), counts))
     return rows
 
@@ -115,6 +117,9 @@ def _get_json(request: urllib.request.Request, repo: str) -> Any:
             if reset and reset.isdigit():
                 when = f" It resets at {datetime.fromtimestamp(int(reset), timezone.utc):%Y-%m-%d %H:%M} UTC."
             raise StatsError(f"GitHub API rate limit reached.{when} Set GITHUB_TOKEN to raise the limit.") from exc
+        retry_after = exc.headers.get("Retry-After")
+        if exc.code in (403, 429) and retry_after:
+            raise StatsError(f"GitHub asked to slow down; try again in {retry_after} s.") from exc
         if exc.code == 404:
             raise StatsError(f"Repository {repo} not found (or it is private).") from exc
         raise StatsError(f"GitHub API returned HTTP {exc.code}.") from exc

@@ -157,3 +157,25 @@ def test_main_reports_errors(monkeypatch, capsys) -> None:
 
     assert release_stats.main([]) == 1
     assert "network down" in capsys.readouterr().err
+
+
+def test_secondary_rate_limit_mentions_retry_after(monkeypatch) -> None:
+    def limited(request, timeout):
+        raise http_error(403, {"Retry-After": "60"})
+
+    monkeypatch.setattr(release_stats.urllib.request, "urlopen", limited)
+
+    with pytest.raises(release_stats.StatsError, match="60 s"):
+        release_stats.fetch_releases("owner/repo")
+
+
+def test_summarize_skips_drafts_and_tolerates_missing_counts() -> None:
+    releases = [
+        {"tag_name": "v0.3.0", "draft": True, "assets": [asset("ClickForMe-0.3.0-win64.zip", 0)]},
+        {"tag_name": "v0.2.0", "assets": [{"name": "ClickForMe-0.2.0-win64.zip", "download_count": None}]},
+    ]
+
+    rows = release_stats.summarize(releases)
+
+    assert [row.tag for row in rows] == ["v0.2.0"]
+    assert rows[0].counts["Windows"] == 0
