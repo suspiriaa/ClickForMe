@@ -900,8 +900,10 @@ def test_saved_settings_are_applied_at_startup(make_app, settings_store: FakeSet
     assert app.ui_vars.loop.get() is False
     assert app.ui_vars.random_offset.get() == "7.5"
     assert app.ui_vars.status.get() == tr("status_ready", "en")
-    # Without a window manager (Xvfb) the geometry reads 1x1 until pending layout work runs.
-    app.root.update_idletasks()
+    # make_app withdraws the window. Windows still reports a withdrawn window's size, but
+    # X11 without a window manager (Xvfb in CI) reports 1x1 until the window is mapped.
+    app.root.deiconify()
+    pump(app)
     assert app.root.geometry().startswith("1000x700")
     assert settings_store.saved == []
 
