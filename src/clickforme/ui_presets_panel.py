@@ -12,6 +12,7 @@ belongs.
 
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 from collections.abc import Callable, Iterable
 from pathlib import Path
@@ -32,6 +33,8 @@ from .ui_metadata import fits_limit
 from .ui_settings import format_random_offset, parse_random_offset
 from .ui_storage import describe_error
 from .ui_theme import CARD_BG, TEXT
+
+logger = logging.getLogger(__name__)
 
 Translate = Callable[..., str]
 ReadPlayback = Callable[[], tuple[bool, float, bool]]
@@ -57,7 +60,9 @@ class PresetsController:
     the real :mod:`clickforme.presets` functions.
 
     Every change is written to ``presets.json`` before it is kept in memory,
-    so a failed write leaves both unchanged.
+    so a failed write leaves both unchanged. Only one file dialog can be open
+    at a time: the native dialogs keep Tk events running, so a second
+    Import or Export request while one is open is ignored.
     """
 
     def __init__(
@@ -87,6 +92,7 @@ class PresetsController:
         self._selected: str | None = None
         self._draft = ""
         self._listener: Callable[[], None] | None = None
+        self._dialog_open = False
 
     @property
     def library(self) -> PresetLibrary:
@@ -167,7 +173,7 @@ class PresetsController:
         return self._succeed("preset_deleted", name=preset.name)
 
     def import_from_file(self) -> bool:
-        path = self._ask_import()
+        path = self._ask_path(self._ask_import)
         if not path:
             return False
         try:
@@ -175,28 +181,44 @@ class PresetsController:
             library, added = self._library.with_imported(imported)
         except PresetValidationError as exc:
             return self._invalid(exc)
-        except OSError as exc:
+        except Exception as exc:  # OSError, or anything a broken file still manages to raise
+            if not isinstance(exc, OSError):
+                logger.exception("Unexpected error while importing presets from %s", path)
             self._set_status(f"{self._translate('load_invalid')} {describe_error(exc)}", True)
             return False
-        if not self._store(library):
+        if added and not self._store(library):
             return False
         if added:
             self._selected = self._draft = added[0].name
         return self._succeed("preset_imported", count=len(added))
 
     def export_to_file(self) -> bool:
-        path = self._ask_export()
+        # Export what the card showed when Export was pressed, whatever happens while the dialog is open.
+        library = self._library
+        path = self._ask_path(self._ask_export)
         if not path:
             return False
         try:
-            self._export_file(Path(path), self._library)
+            self._export_file(Path(path), library)
         except PresetValidationError as exc:
             return self._invalid(exc)
-        except OSError as exc:
+        except Exception as exc:  # OSError, or anything unexpected from the file system
+            if not isinstance(exc, OSError):
+                logger.exception("Unexpected error while exporting presets to %s", path)
             self._set_status(describe_error(exc), True)
             return False
-        self._set_status(self._translate("preset_exported", count=len(self._library)), False)
+        self._set_status(self._translate("preset_exported", count=len(library)), False)
         return True
+
+    def _ask_path(self, ask: AskPath) -> str:
+        """Run a file dialog unless one is already open; ``""`` means cancelled or refused."""
+        if self._dialog_open:
+            return ""
+        self._dialog_open = True
+        try:
+            return ask() or ""
+        finally:
+            self._dialog_open = False
 
     def _selected_preset(self) -> PlaybackPreset | None:
         return self._library.get(self._selected) if self._selected else None
@@ -275,6 +297,10 @@ class PresetsPanel:
         self.buttons = self._build_buttons(card)
 
         self.preset_choice.bind("<<ComboboxSelected>>", lambda _event: controller.select(self.preset_choice.get()))
+        # A read-only ttk combobox changes its value on the mouse wheel. The main window scrolls with
+        # the wheel, so pass it on to the page instead of silently switching presets.
+        self.preset_choice.bind("<MouseWheel>", self._scroll_page)
+        self.name_entry.bind("<Return>", self._save_from_entry)
         self.name_var.trace_add("write", lambda *_args: controller.set_draft_name(self.name_var.get()))
         controller.set_listener(self.refresh)
         card.bind("<Destroy>", self._on_destroy, add="+")
@@ -316,9 +342,17 @@ class PresetsPanel:
             buttons[name] = button
         return buttons
 
-    def _on_destroy(self, event: tk.Event) -> None:
-        # Child widgets share the card's <Destroy> binding; only the card itself counts.
-        if str(event.widget) == str(self.card) and self._controller.listener == self.refresh:
+    def _save_from_entry(self, _event: tk.Event) -> str:
+        self._controller.save_current()
+        return "break"
+
+    def _scroll_page(self, event: tk.Event) -> str:
+        self.card.event_generate("<MouseWheel>", delta=event.delta)
+        return "break"
+
+    def _on_destroy(self, _event: tk.Event) -> None:
+        # Stop the controller calling into destroyed widgets, unless a newer card took over already.
+        if self._controller.listener == self.refresh:
             self._controller.set_listener(None)
 
 

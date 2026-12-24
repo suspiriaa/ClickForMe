@@ -272,6 +272,28 @@ def test_import_rejects_bad_files_with_a_clear_message(tmp_path: Path, payload: 
         import_presets(path)
 
 
+def huge_number_file(path: Path) -> Path:
+    # json.loads raises a plain ValueError (not JSONDecodeError) for integers past Python's digit limit.
+    entry_text = '{"name": "x", "human_enabled": true, "random_offset": 1' + "0" * 5000 + ', "loop_enabled": false}'
+    path.write_text(
+        '{"app": "Click For Me", "kind": "playback-presets", "version": 1, "presets": [' + entry_text + "]}",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_import_of_a_number_too_long_to_read_is_a_validation_error(tmp_path: Path) -> None:
+    path = huge_number_file(tmp_path / "huge.cfm-presets.json")
+    with pytest.raises(PresetValidationError, match="cannot read"):
+        import_presets(path)
+
+
+def test_load_of_a_number_too_long_to_read_returns_an_empty_list(tmp_path: Path) -> None:
+    path = huge_number_file(tmp_path / "presets.json")
+    assert load_presets(path) == []
+    assert len(backups(tmp_path)) == 1
+
+
 def test_import_refuses_oversized_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(presets_module, "MAX_PRESET_FILE_BYTES", 100)
     path = write_json(tmp_path / "big.cfm-presets.json", preset_file([entry("x" * 30) for _ in range(3)]))

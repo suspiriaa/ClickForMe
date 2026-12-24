@@ -54,14 +54,16 @@ class Harness:
         self.imported: list[PlaybackPreset] | Exception = []
         self.exported: list[tuple[Path, list[PlaybackPreset]]] = []
         self.export_error: Exception | None = None
+        self.ask_import = lambda: self.import_path
+        self.ask_export = lambda: self.export_path
         self.controller = PresetsController(
             PresetLibrary.from_presets(presets or []),
             read_playback_values=self.read,
             apply_playback_values=self.applied.append,
             set_status=lambda text, error: self.statuses.append((text, error)),
             translate=fake_translate,
-            ask_import_path=lambda: self.import_path,
-            ask_export_path=lambda: self.export_path,
+            ask_import_path=lambda: self.ask_import(),
+            ask_export_path=lambda: self.ask_export(),
             save=self.save,
             import_file=self.import_file,
             export_file=self.export_file,
@@ -147,10 +149,15 @@ def test_save_beyond_the_limit_reports_it() -> None:
 
 def test_a_failed_write_keeps_the_presets_as_they_were() -> None:
     harness = Harness([preset("Old")])
+    harness.controller.select("Old")
+    heard: list[str] = []
+    harness.controller.set_listener(lambda: heard.append("changed"))
     harness.save_error = PermissionError(13, "Access is denied")
     harness.controller.set_draft_name("New")
     assert not harness.controller.save_current()
     assert harness.controller.library.names() == ["Old"]
+    assert (harness.controller.selected_name, harness.controller.draft_name) == ("Old", "New")
+    assert heard == []
     text, error = harness.last_status
     assert error and text.startswith("settings_save_failed|error=") and "Access is denied" in text
 
@@ -206,6 +213,7 @@ def test_a_failed_delete_keeps_the_preset() -> None:
     assert not harness.controller.delete_selected()
     assert harness.controller.library.names() == ["Farm"]
     assert harness.controller.selected_name == "Farm"
+    assert harness.controller.draft_name == "Farm"
 
 
 # --- import -----------------------------------------------------------------------
@@ -424,11 +432,15 @@ def test_import_and_export_buttons_reach_the_controller(tk_root: tk.Tk) -> None:
     harness.import_path = "in.cfm-presets.json"
     harness.imported = [preset("Boss")]
     panel.buttons["import"].invoke()
-    harness.export_path = "out.cfm-presets.json"
-    panel.buttons["export"].invoke()
     tk_root.update()
     assert list(panel.preset_choice.cget("values")) == ["Boss", "Farm"]
+    assert panel.preset_choice.get() == "Boss"
+    assert harness.last_status == ("preset_imported|count=1", False)
+
+    harness.export_path = "out.cfm-presets.json"
+    panel.buttons["export"].invoke()
     assert [item.name for item in harness.exported[0][1]] == ["Boss", "Farm"]
+    assert harness.last_status == ("preset_exported|count=2", False)
 
 
 def test_a_rebuilt_panel_keeps_the_selection_and_the_typed_name(tk_root: tk.Tk) -> None:
@@ -477,3 +489,159 @@ def test_file_dialog_helpers_use_the_preset_extension(monkeypatch: pytest.Monkey
     assert opened["filetypes"][0] == ("preset_file_type", "*.cfm-presets.json")
     assert saved["defaultextension"] == ".cfm-presets.json"
     assert opened["title"] == "btn_preset_import" and saved["title"] == "btn_preset_export"
+
+
+# --- robustness -------------------------------------------------------------------
+
+
+def test_an_unexpected_import_error_is_reported_not_raised(caplog: pytest.LogCaptureFixture) -> None:
+    harness = Harness([preset("Farm")])
+    harness.import_path = "odd.cfm-presets.json"
+    harness.imported = RuntimeError("something unexpected")
+    caplog.set_level("ERROR", logger="clickforme.ui_presets_panel")
+    assert not harness.controller.import_from_file()
+    text, error = harness.last_status
+    assert error and text.startswith("load_invalid ") and "something unexpected" in text
+    assert "Unexpected error while importing presets" in caplog.text
+    assert harness.controller.library.names() == ["Farm"]
+
+
+def test_an_unexpected_export_error_is_reported_not_raised(caplog: pytest.LogCaptureFixture) -> None:
+    harness = Harness([preset("Farm")])
+    harness.export_path = "odd.cfm-presets.json"
+    harness.export_error = RuntimeError("something unexpected")
+    caplog.set_level("ERROR", logger="clickforme.ui_presets_panel")
+    assert not harness.controller.export_to_file()
+    assert harness.last_status == ("something unexpected", True)
+    assert "Unexpected error while exporting presets" in caplog.text
+
+
+def test_an_empty_import_does_not_rewrite_the_presets() -> None:
+    harness = Harness([preset("Farm")])
+    harness.import_path = "empty.cfm-presets.json"
+    harness.imported = []
+    assert harness.controller.import_from_file()
+    assert harness.saved == []
+    assert harness.last_status == ("preset_imported|count=0", False)
+
+
+def test_file_dialogs_cannot_open_twice_at_once() -> None:
+    harness = Harness([preset("Farm")])
+    opened: list[str] = []
+
+    def ask_import() -> str:
+        opened.append("import")
+        # The native dialog pumps Tk events; a second request arrives meanwhile.
+        assert not harness.controller.import_from_file()
+        assert not harness.controller.export_to_file()
+        return ""
+
+    harness.ask_import = ask_import
+    harness.controller.import_from_file()
+    assert opened == ["import"]
+    harness.export_path = "out.cfm-presets.json"
+    assert harness.controller.export_to_file()  # usable again afterwards
+
+
+def test_export_writes_the_presets_shown_when_export_was_pressed() -> None:
+    harness = Harness([preset("Farm")])
+
+    def ask_export() -> str:
+        harness.controller.set_draft_name("Added meanwhile")
+        harness.controller.save_current()
+        return "out.cfm-presets.json"
+
+    harness.ask_export = ask_export
+    assert harness.controller.export_to_file()
+    assert [item.name for item in harness.exported[0][1]] == ["Farm"]
+    assert harness.last_status == ("preset_exported|count=1", False)
+
+
+@pytest.mark.parametrize("text", ["nan", "inf", "51", "-1", "", "abc"])
+def test_playback_bridge_rejects_offsets_the_window_would_reject(tk_root: tk.Tk, text: str) -> None:
+    variables = (tk.BooleanVar(master=tk_root), tk.StringVar(master=tk_root, value=text), tk.BooleanVar(master=tk_root))
+    read, _apply = playback_bridge(human=variables[0], random_offset=variables[1], loop=variables[2])
+    with pytest.raises(ValueError):
+        read()
+
+
+def test_enter_in_the_name_box_saves(tk_root: tk.Tk) -> None:
+    harness = Harness()
+    panel = build_panel(tk_root, harness)
+    panel.name_var.set("Quick")
+    panel.name_entry.focus_force()
+    tk_root.update()
+    panel.name_entry.event_generate("<Return>")
+    tk_root.update()
+    assert harness.controller.library.names() == ["Quick"]
+
+
+def test_mouse_wheel_over_the_choice_scrolls_the_page_not_the_selection(tk_root: tk.Tk) -> None:
+    harness = Harness([preset("Alpha"), preset("Boss"), preset("Farm")])
+    harness.controller.select("Boss")
+    panel = build_panel(tk_root, harness)
+    page_scrolls: list[int] = []
+    tk_root.bind_all("<MouseWheel>", lambda event: page_scrolls.append(event.delta))
+    try:
+        for delta in (-120, 120, -120):
+            panel.preset_choice.event_generate("<MouseWheel>", delta=delta)
+        tk_root.update()
+    finally:
+        tk_root.unbind_all("<MouseWheel>")
+    assert panel.preset_choice.get() == "Boss"
+    assert harness.controller.selected_name == "Boss"
+    assert page_scrolls == [-120, 120, -120]
+
+
+def test_a_destroyed_card_stops_listening(tk_root: tk.Tk) -> None:
+    harness = Harness([preset("Farm")])
+    panel = build_panel(tk_root, harness)
+    panel.card.destroy()
+    assert harness.controller.listener is None
+    harness.controller.set_draft_name("After")
+    assert harness.controller.save_current()  # no TclError from the destroyed widgets
+
+
+def test_destroying_an_old_card_after_building_the_new_one_keeps_the_new_listener(tk_root: tk.Tk) -> None:
+    harness = Harness([preset("Farm")])
+    old = build_panel(tk_root, harness)
+    new = build_panel(tk_root, harness)
+    old.card.destroy()
+    assert harness.controller.listener == new.refresh
+    harness.controller.select("Farm")
+    assert new.preset_choice.get() == "Farm"
+
+
+def test_real_files_round_trip_through_the_default_functions(tmp_path: Path) -> None:
+    from clickforme.presets import presets_path
+
+    assert tmp_path in presets_path().parents  # APPDATA points into tmp_path
+    statuses: list[tuple[str, bool]] = []
+    export_target = tmp_path / "shared.cfm-presets.json"
+    controller = PresetsController(
+        PresetLibrary(),
+        read_playback_values=lambda: (False, 6.5, True),
+        apply_playback_values=lambda _preset: None,
+        set_status=lambda text, error: statuses.append((text, error)),
+        translate=fake_translate,
+        ask_import_path=lambda: str(export_target),
+        ask_export_path=lambda: str(export_target),
+    )
+    controller.set_draft_name("Farm")
+    assert controller.save_current()
+    assert presets_path().is_file()
+    assert controller.export_to_file()
+
+    fresh = PresetsController(
+        PresetLibrary.from_presets([preset("Farm")]),
+        read_playback_values=lambda: (True, 0.0, False),
+        apply_playback_values=lambda _preset: None,
+        set_status=lambda text, error: statuses.append((text, error)),
+        translate=fake_translate,
+        ask_import_path=lambda: str(export_target),
+        ask_export_path=lambda: "",
+    )
+    assert fresh.import_from_file()
+    assert fresh.library.names() == ["Farm", "Farm (2)"]
+    assert fresh.library.get("Farm (2)") == preset("Farm (2)", human=False, offset=6.5, loop=True)
+    assert all(not error for _text, error in statuses)

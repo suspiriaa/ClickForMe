@@ -311,6 +311,10 @@ def _read_preset_entries(path: Path) -> list[Any]:
         raise PresetValidationError("The file is not UTF-8 text, so it is not a preset file.") from exc
     except json.JSONDecodeError as exc:
         raise PresetValidationError(f"The file is not valid JSON (line {exc.lineno}, column {exc.colno}).") from exc
+    except ValueError as exc:  # json.loads' only other ValueError: an integer past Python's digit limit
+        raise PresetValidationError(
+            "The file holds a value ClickForMe cannot read (a number with too many digits)."
+        ) from exc
     except RecursionError as exc:
         raise PresetValidationError("The file is nested too deeply to be a preset file.") from exc
     if not isinstance(raw, Mapping) or raw.get("app") != PRESET_FILE_APP or raw.get("kind") != PRESET_FILE_KIND:
