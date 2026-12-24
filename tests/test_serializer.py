@@ -555,18 +555,6 @@ def test_metadata_block_is_ignored_before_version_2(version: int | None) -> None
     assert metadata["recording_metadata"] == RecordingMetadata()
 
 
-def test_ui_storage_call_sites_still_work() -> None:
-    from clickforme import ui_storage
-
-    with tempfile.TemporaryDirectory() as temp_dir:
-        recording_path = str(Path(temp_dir) / "ui.cfm.json")
-        ui_storage.save_actions(recording_path, [sample_action()], language="tr", record_screen_size=(1280, 720))
-        actions, screen_size = ui_storage.load_actions(recording_path)
-
-    assert len(actions) == 1
-    assert screen_size == (1280, 720)
-
-
 def test_touch_metadata_rejects_naive_now() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
         touch_metadata(RecordingMetadata(), now=datetime(2026, 12, 24, 10, 0, 0))

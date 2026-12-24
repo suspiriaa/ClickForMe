@@ -101,8 +101,6 @@ be writable.
 A missing, unreadable or invalid settings file never stops the app: it falls
 back to defaults and writes a warning to the log.
 
-> The UI does not read or write settings yet; that wiring is planned next.
-
 ## Logs
 
 The app writes `clickforme.log` to a `logs` folder next to the settings:

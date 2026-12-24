@@ -8,21 +8,29 @@ import pyautogui
 from pynput import keyboard
 
 from .i18n import LANGUAGE_OPTIONS
-from .models import RecordedAction
+from .models import RecordedAction, RecordingMetadata
 from .mouse_buttons import format_action_label, format_mouse_button_label
 from .player import Player
 from .recorder import Recorder
-from .screen_utils import get_screen_size as detect_screen_size, list_monitors as detect_monitors
+from .screen_utils import (
+    get_screen_size as detect_screen_size,
+    get_virtual_bounds as detect_virtual_bounds,
+    list_monitors as detect_monitors,
+)
+from .serializer import RecordingValidationError
+from .settings import is_portable_mode, load_settings, save_settings
 from .ui_actions import HOTKEY_BINDINGS, event_key_name
 from .ui_dialogs import ask_load_recording_path, ask_save_recording_path
 from .ui_layout import UICallbacks
+from .ui_metadata import compose_summary, display_title, format_timestamps, metadata_from_form
+from .ui_preferences import SettingsPersistence
 from .ui_selection import delete_action, drain_action_queue, parse_delay_input, reindex_actions, update_action_delay
+from .ui_settings import parse_random_offset, restore_geometry
 from .ui_state import MODE_READY, TRANSITIONS, playback_jitter, resolve_mode
-from .ui_storage import LOAD_EXCEPTIONS, load_actions, save_actions
+from .ui_storage import LOAD_EXCEPTIONS, SAVE_EXCEPTIONS, describe_error, load_actions, save_actions
 from .ui_text import FALLBACK_LANGUAGE, format_actions_summary, format_monitor_summary, translate
 from .ui_view import MainWindowView
 
-DEFAULT_LANGUAGE = "tr"
 WINDOW_GEOMETRY = "1120x760"
 WINDOW_MIN_SIZE = (840, 620)
 REFRESH_INTERVAL_MS = 120
@@ -32,10 +40,10 @@ PYAUTOGUI_PAUSE_SECONDS = 0.02
 class ClickForMeApp:
     def __init__(self) -> None:
         self.root = tk.Tk()
-        self.language = DEFAULT_LANGUAGE
-        self.root.title(self.tr("app_title"))
-        self.root.geometry(WINDOW_GEOMETRY)
-        self.root.minsize(*WINDOW_MIN_SIZE)
+        settings = load_settings()
+        self.language = settings.language
+        self.portable = is_portable_mode()
+        self.configure_window(settings.window_geometry)
         pyautogui.FAILSAFE = False
         pyautogui.PAUSE = PYAUTOGUI_PAUSE_SECONDS
 
@@ -47,6 +55,7 @@ class ClickForMeApp:
         self.refresh_queue: queue.Queue[object] = queue.Queue()
         self.refresh_job: str | None = None
         self.last_playback_error: str | None = None
+        self.recording_metadata = RecordingMetadata()
 
         self.player = Player(
             on_status=self.handle_player_status,
@@ -60,18 +69,15 @@ class ClickForMeApp:
             monitor_unknown_label=self.tr("monitor_unknown"),
             primary_suffix=self.tr("monitor_primary"),
         )
-        callbacks = UICallbacks(
-            run_action=self.run_action,
-            change_language=self.change_language,
-            select_tree_row=self.on_tree_select,
-            update_delay=self.update_selected_delay,
-            delete_action=self.delete_selected_action,
-            open_link=self.open_link,
-        )
-        self.view = MainWindowView(self.root, self.tr, callbacks)
+        self.view = MainWindowView(self.root, self.tr, self.ui_callbacks())
         self.ui_vars = self.view.variables
+        self.preferences = SettingsPersistence(
+            self.root, self.ui_vars, settings, save=save_settings, on_error=self.report_settings_error
+        )
+        self.preferences.apply_to_ui()
 
         self.build_ui()
+        self.preferences.watch()
         self.start_hotkeys()
         self.process_refresh_queue()
         self.root.bind_all("<KeyPress>", self.on_window_key_press)
@@ -81,8 +87,26 @@ class ClickForMeApp:
     def tr(self, key: str, **kwargs) -> str:
         return translate(self.language, key, **kwargs)
 
+    def configure_window(self, saved_geometry: str) -> None:
+        self.root.title(self.tr("app_title"))
+        bounds = detect_virtual_bounds()
+        self.root.geometry(restore_geometry(saved_geometry, bounds, min_size=WINDOW_MIN_SIZE, default=WINDOW_GEOMETRY))
+        self.root.minsize(*WINDOW_MIN_SIZE)
+
+    def ui_callbacks(self) -> UICallbacks:
+        return UICallbacks(
+            run_action=self.run_action,
+            change_language=self.change_language,
+            select_tree_row=self.on_tree_select,
+            update_delay=self.update_selected_delay,
+            delete_action=self.delete_selected_action,
+            open_link=self.open_link,
+            apply_metadata=self.apply_metadata,
+        )
+
     def build_ui(self) -> None:
-        self.view.build(monitor_text=self.monitor_summary_text())
+        self.view.build(monitor_text=self.monitor_summary_text(), portable=self.portable)
+        self.view.show_timestamps(format_timestamps(self.recording_metadata, self.tr))
         self.apply_mode_style()
         self.refresh_summary()
         self.refresh_tree()
@@ -136,6 +160,10 @@ class ClickForMeApp:
         self.ui_vars.status.set(self.tr("status_ready"))
         self.ui_vars.last_input.set(self.tr("stat_input_idle"))
         self.build_ui()
+        self.preferences.schedule_save()
+
+    def report_settings_error(self, error: OSError) -> None:
+        self.set_status(self.tr("settings_save_failed", error=describe_error(error)), error=True)
 
     def start_hotkeys(self) -> None:
         self.hotkey_listener = keyboard.GlobalHotKeys(
@@ -167,7 +195,30 @@ class ClickForMeApp:
 
     def refresh_summary(self) -> None:
         summary = format_actions_summary(self.actions, self.record_screen_size, self.tr)
-        self.view.show_summary(self.monitor_summary_text(), summary)
+        title = display_title(self.recording_metadata, self.tr) if self.actions else None
+        self.view.show_summary(self.monitor_summary_text(), compose_summary(title, summary))
+        self.view.set_recording_title(title)
+
+    def set_recording_metadata(self, metadata: RecordingMetadata) -> None:
+        """Make ``metadata`` the recording's details and show them in the form, title and summary."""
+        self.recording_metadata = metadata
+        self.view.show_metadata(metadata, format_timestamps(metadata, self.tr))
+        self.refresh_summary()
+
+    def read_metadata_form(self) -> RecordingMetadata | None:
+        """Return the details form as metadata, or None after reporting why it is invalid."""
+        try:
+            return metadata_from_form(*self.view.read_metadata_form(), self.recording_metadata)
+        except RecordingValidationError as exc:
+            self.set_status(self.tr("meta_invalid", error=exc), error=True)
+            return None
+
+    def apply_metadata(self) -> None:
+        metadata = self.read_metadata_form()
+        if metadata is None:
+            return
+        self.set_recording_metadata(metadata)
+        self.set_status(self.tr("meta_applied"))
 
     def refresh_tree(self) -> None:
         self.view.show_actions(self.actions)
@@ -192,6 +243,7 @@ class ClickForMeApp:
         if self.playing:
             self.stop_playback()
         self.actions.clear()
+        self.set_recording_metadata(RecordingMetadata())
         self.refresh_tree()
         self.view.clear_selection()
         self.apply_transition("cleared")
@@ -203,6 +255,7 @@ class ClickForMeApp:
         if self.playing:
             self.stop_playback()
         self.actions.clear()
+        self.set_recording_metadata(RecordingMetadata())
         self.refresh_tree()
         self.recording = True
         self.record_screen_size = self.get_screen_size()
@@ -267,15 +320,27 @@ class ClickForMeApp:
         if not self.actions:
             self.set_status(self.tr("no_recording_error"), error=True)
             return
+        # What the details form shows is what gets saved, applied or not.
+        metadata = self.read_metadata_form()
+        if metadata is None:
+            return
+        # The native dialog keeps Tk events running, so hotkeys (F9 clear, F6 record) can change
+        # the state while it is open: save what was on screen when Save was pressed.
+        actions, screen_size, metadata_before = list(self.actions), self.record_screen_size, self.recording_metadata
         path = ask_save_recording_path(self.tr)
         if not path:
             return
         try:
-            save_actions(path, self.actions, language=self.language, record_screen_size=self.record_screen_size)
-        except OSError as exc:
-            self.set_status(str(exc), error=True)
-            self.view.show_error_dialog(self.tr("save_title"), str(exc))
+            written = save_actions(
+                path, actions, language=self.language, record_screen_size=screen_size, metadata=metadata
+            )
+        except SAVE_EXCEPTIONS as exc:
+            message = describe_error(exc)
+            self.set_status(message, error=True)
+            self.view.show_error_dialog(self.tr("save_title"), message)
             return
+        if self.recording_metadata is metadata_before:  # Not cleared, reloaded or re-recorded meanwhile.
+            self.set_recording_metadata(written)
         self.set_status(self.tr("save_success"))
 
     def load_actions_from_file(self) -> None:
@@ -283,12 +348,13 @@ class ClickForMeApp:
         if not path:
             return
         try:
-            loaded_actions, parsed_screen_size = load_actions(path)
+            loaded = load_actions(path)
         except LOAD_EXCEPTIONS as exc:
             self.set_status(self.tr("load_invalid"), error=True)
-            self.view.show_error_dialog(self.tr("load_title"), f"{self.tr('load_invalid')}\n\n{exc}")
+            self.view.show_error_dialog(self.tr("load_title"), f"{self.tr('load_invalid')}\n\n{describe_error(exc)}")
             return
-        self.apply_loaded_actions(loaded_actions, record_screen_size=parsed_screen_size)
+        self.apply_loaded_actions(loaded.actions, record_screen_size=loaded.record_screen_size)
+        self.set_recording_metadata(loaded.metadata)
         self.set_status(self.tr("load_success", count=len(self.actions)))
 
     def toggle_playback(self) -> None:
@@ -299,12 +365,17 @@ class ClickForMeApp:
             self.set_status(self.tr("no_recording_error"), error=True)
             self.view.show_error_dialog(self.tr("no_recording_title"), self.tr("no_recording_error"))
             return
+        human_like = self.ui_vars.human.get()
+        random_offset = 0.0
+        if human_like:  # The offset only matters for human-like playback.
+            try:
+                random_offset = parse_random_offset(self.ui_vars.random_offset.get())
+            except ValueError:
+                self.set_status(self.tr("random_offset_invalid"), error=True)
+                return
         self.sync_monitor_labels()
         self.last_playback_error = None
         self.playing = True
-        human_like = self.ui_vars.human.get()
-        # Read the offset box only for human-like playback; its text may not be a number.
-        random_offset = self.ui_vars.random_offset.get() if human_like else 0.0
         self.player.play(
             self.actions,
             loop=self.ui_vars.loop.get(),
@@ -363,7 +434,12 @@ class ClickForMeApp:
             self.hotkey_listener.stop()
         if self.refresh_job is not None:
             self.root.after_cancel(self.refresh_job)
-        self.root.destroy()
+        try:
+            # Keep the saved size and position when the window is maximized or minimized.
+            geometry = self.root.geometry() if self.root.state() == "normal" else None
+            self.preferences.save_on_close(geometry)
+        finally:
+            self.root.destroy()
 
     def run(self) -> None:
         self.root.mainloop()

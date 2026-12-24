@@ -5,7 +5,7 @@ from __future__ import annotations
 import tkinter as tk
 from collections.abc import Callable, Sequence
 
-from .models import RecordedAction
+from .models import RecordedAction, RecordingMetadata
 from .ui_dialogs import show_error
 from .ui_layout import (
     LayoutContext,
@@ -15,12 +15,16 @@ from .ui_layout import (
     configure_widget,
     create_ui_variables,
 )
+from .ui_metadata import format_tags
 from .ui_selection import build_selection_text
-from .ui_state import MODE_STYLES, human_status_key, status_color, window_title
+from .ui_state import MODE_READY, MODE_STYLES, human_status_key, status_color, window_title
 from .ui_theme import apply_theme, load_logo_images
 from .ui_tree import action_index_from_values, build_tree_row
 
 Translate = Callable[..., str]
+
+TEXT_START = "1.0"
+TEXT_END = "end-1c"  # Text always ends with a newline it adds itself; leave it out.
 
 
 class MainWindowView:
@@ -36,6 +40,8 @@ class MainWindowView:
         self.callbacks = callbacks
         self.variables = create_ui_variables(root, translate)
         self.widgets = UIWidgets()
+        self.mode = MODE_READY
+        self.recording_title: str | None = None
         apply_theme(root)
         self.logo_image, self.header_logo_image = load_logo_images(root)
 
@@ -43,8 +49,9 @@ class MainWindowView:
         """Run ``callback`` on the Tk event loop; safe to call from listener threads."""
         self.root.after(0, lambda: callback(*args))
 
-    def build(self, monitor_text: str) -> None:
-        """(Re)build every widget, e.g. after a language change."""
+    def build(self, monitor_text: str, *, portable: bool = False) -> None:
+        """(Re)build every widget, e.g. after a language change. Unapplied detail edits survive."""
+        notes = self.read_notes()
         for child in self.root.winfo_children():
             child.destroy()
         self.root.title(self.translate("app_title"))
@@ -55,8 +62,10 @@ class MainWindowView:
             on_human_toggle=self.show_human_status,
             header_logo=self.header_logo_image,
             monitor_text=monitor_text,
+            portable=portable,
         )
         self.widgets = build_main_window(self.root, context)
+        self._set_notes(notes)
 
     def set_status(self, text: str, error: bool = False) -> None:
         color = status_color(error)
@@ -71,11 +80,25 @@ class MainWindowView:
         mode_style = MODE_STYLES[mode]
 
         def updater() -> None:
+            self.mode = mode
             self.variables.mode.set(self.translate(mode_style.text_key))
             configure_widget(self.widgets.mode_label, background=mode_style.background)
-            self.root.title(window_title(self.translate("app_title"), self.translate(mode_style.window_state_key)))
+            self._refresh_window_title()
 
         self.schedule(updater)
+
+    def set_recording_title(self, title: str | None) -> None:
+        """Show the loaded recording's name in the window title; None hides it."""
+
+        def updater() -> None:
+            self.recording_title = title
+            self._refresh_window_title()
+
+        self.schedule(updater)
+
+    def _refresh_window_title(self) -> None:
+        state_text = self.translate(MODE_STYLES[self.mode].window_state_key)
+        self.root.title(window_title(self.translate("app_title"), state_text, self.recording_title))
 
     def show_record_status(self, text: str) -> None:
         configure_widget(self.widgets.record_status_value, text=text)
@@ -121,3 +144,31 @@ class MainWindowView:
 
     def show_error_dialog(self, title: str, message: str) -> None:
         self.schedule(show_error, title, message)
+
+    def show_metadata(self, metadata: RecordingMetadata, timestamps_text: str) -> None:
+        """Fill the Recording Details form from ``metadata``, replacing any unapplied edits."""
+        self.variables.meta_title.set(metadata.title)
+        self.variables.meta_tags.set(format_tags(metadata.tags))
+        self._set_notes(metadata.notes)
+        self.show_timestamps(timestamps_text)
+
+    def show_timestamps(self, text: str) -> None:
+        configure_widget(self.widgets.meta_timestamps, text=text)
+
+    def read_metadata_form(self) -> tuple[str, str, str]:
+        """Return the form's ``(title, notes, tags)`` text as typed."""
+        return self.variables.meta_title.get(), self.read_notes(), self.variables.meta_tags.get()
+
+    def read_notes(self) -> str:
+        notes = self.widgets.meta_notes
+        if notes is None:
+            return ""
+        return notes.get(TEXT_START, TEXT_END)
+
+    def _set_notes(self, text: str) -> None:
+        notes = self.widgets.meta_notes
+        if notes is None:
+            return
+        notes.delete(TEXT_START, "end")
+        notes.insert(TEXT_START, text)
+        notes.edit_reset()
