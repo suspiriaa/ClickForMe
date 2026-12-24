@@ -39,7 +39,7 @@ def test_package_imports_without_windows_ctypes(fresh_backends, monkeypatch, sys
 def test_windows_backend_is_still_exported_on_windows(fresh_backends) -> None:
     package = fresh_backends()
 
-    assert package.WindowsMouseBackend.backend_name == "windows-ll-hook"
+    assert package.WindowsMouseBackend.backend_name == "windows-pynput"
     assert type(package.create_mouse_input_backend()).__name__ == "WindowsMouseBackend"
 
 

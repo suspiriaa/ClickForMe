@@ -1,47 +1,99 @@
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import types
 
 import pytest
 
-if sys.platform != "win32":
-    pytest.skip("the Windows backend needs Win32 ctypes", allow_module_level=True)
+from clickforme.input_backends import windows as windows_module
+from clickforme.input_backends.windows import WindowsMouseBackend, _format_key_name
 
-from clickforme.input_backends.windows import (
-    MSLLHOOKSTRUCT,
-    POINT,
-    WM_XBUTTONDOWN,
-    WM_XBUTTONUP,
-    XBUTTON1,
-    XBUTTON2,
-    _event_from_windows_message,
+
+class FakeListener:
+    instances: list["FakeListener"] = []
+
+    def __init__(self, **callbacks) -> None:
+        self.callbacks, self.running = callbacks, False
+        FakeListener.instances.append(self)
+
+    def start(self) -> None:
+        self.running = True
+
+    def stop(self) -> None:
+        self.running = False
+
+
+class FakeFallback:
+    def __init__(self) -> None:
+        self.started: list[tuple] = []
+        self.stopped = 0
+
+    def start(self, on_click, on_scroll=None, on_input=None) -> None:
+        self.started.append((on_click, on_scroll, on_input))
+
+    def stop(self) -> None:
+        self.stopped += 1
+
+
+@pytest.fixture
+def backend(monkeypatch) -> WindowsMouseBackend:
+    FakeListener.instances = []
+    monkeypatch.setattr(windows_module, "keyboard", types.SimpleNamespace(Listener=FakeListener))
+    instance = WindowsMouseBackend()
+    instance.fallback_backend = FakeFallback()
+    return instance
+
+
+def test_mouse_events_including_side_buttons_come_from_pynput(backend: WindowsMouseBackend) -> None:
+    def on_click(event) -> None: ...
+    def on_scroll(event) -> None: ...
+    def on_input(text) -> None: ...
+
+    backend.start(on_click, on_scroll, on_input=on_input)
+
+    assert backend.fallback_backend.started == [(on_click, on_scroll, on_input)]
+
+
+def test_key_presses_are_reported_as_input(backend: WindowsMouseBackend) -> None:
+    seen: list[str] = []
+    backend.start(lambda event: None, on_input=seen.append)
+
+    FakeListener.instances[0].callbacks["on_press"](types.SimpleNamespace(name="f6"))
+
+    assert seen == ["key:f6"]
+    assert FakeListener.instances[0].running is True
+
+
+def test_no_keyboard_listener_without_an_input_callback(backend: WindowsMouseBackend) -> None:
+    backend.start(lambda event: None)
+
+    assert FakeListener.instances == []
+
+
+def test_starting_twice_keeps_one_keyboard_listener(backend: WindowsMouseBackend) -> None:
+    backend.start(lambda event: None, on_input=lambda text: None)
+    backend.start(lambda event: None, on_input=lambda text: None)
+
+    assert len(FakeListener.instances) == 1
+
+
+def test_stop_releases_listeners_and_can_repeat(backend: WindowsMouseBackend) -> None:
+    backend.start(lambda event: None, on_input=lambda text: None)
+
+    backend.stop()
+    backend.stop()
+
+    assert FakeListener.instances[0].running is False
+    assert backend.keyboard_listener is None
+    assert backend.fallback_backend.stopped == 2
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        (types.SimpleNamespace(name="shift"), "key:shift"),
+        (types.SimpleNamespace(name=None, char="a"), "key:a"),
+        ("<65>", "key:<65>"),
+    ],
 )
-
-
-def test_windows_backend_maps_xbutton_down() -> None:
-    hook_struct = MSLLHOOKSTRUCT(pt=POINT(640, 360), mouseData=(XBUTTON2 << 16), flags=0, time=0, dwExtraInfo=None)
-    event = _event_from_windows_message(WM_XBUTTONDOWN, hook_struct)
-    assert event is not None
-    assert event.button_name == "x2"
-    assert event.raw_button == "win32:x2"
-    assert event.pressed is True
-
-
-def test_windows_backend_maps_xbutton_up() -> None:
-    hook_struct = MSLLHOOKSTRUCT(pt=POINT(128, 96), mouseData=(XBUTTON1 << 16), flags=0, time=0, dwExtraInfo=None)
-    event = _event_from_windows_message(WM_XBUTTONUP, hook_struct)
-    assert event is not None
-    assert event.button_name == "x1"
-    assert event.pressed is False
-
-
-def run() -> None:
-    test_windows_backend_maps_xbutton_down()
-    test_windows_backend_maps_xbutton_up()
-
-
-if __name__ == "__main__":
-    run()
+def test_format_key_name(key, expected: str) -> None:
+    assert _format_key_name(key) == expected
