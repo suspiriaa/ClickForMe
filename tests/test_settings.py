@@ -26,6 +26,8 @@ def test_defaults_match_ui_defaults() -> None:
         random_offset=2.0,
         loop_enabled=True,
         window_geometry="",
+        minimize_to_tray=False,
+        onboarding_completed=False,
     )
 
 
@@ -146,6 +148,21 @@ def test_load_non_bool_flags_fall_back(tmp_path: Path, field: str, value) -> Non
     assert getattr(load_settings(path), field) is True
 
 
+@pytest.mark.parametrize("field", ["minimize_to_tray", "onboarding_completed"])
+@pytest.mark.parametrize("value", ["true", 1, None])
+def test_load_non_bool_off_by_default_flags_fall_back(tmp_path: Path, field: str, value) -> None:
+    path = write_raw(tmp_path / "settings.json", {field: value})
+
+    assert getattr(load_settings(path), field) is False
+
+
+@pytest.mark.parametrize("field", ["minimize_to_tray", "onboarding_completed"])
+def test_load_keeps_off_by_default_flags_when_set(tmp_path: Path, field: str) -> None:
+    path = write_raw(tmp_path / "settings.json", {field: True})
+
+    assert getattr(load_settings(path), field) is True
+
+
 @pytest.mark.parametrize("geometry", ["1120x760", "1120x760+10+20", "800x600+-1920+0", "800x600-5-5"])
 def test_load_keeps_valid_window_geometry(tmp_path: Path, geometry: str) -> None:
     path = write_raw(tmp_path / "settings.json", {"window_geometry": geometry})
@@ -171,6 +188,8 @@ def test_save_then_load_round_trips(tmp_path: Path) -> None:
         random_offset=4.5,
         loop_enabled=False,
         window_geometry="1000x700+5+5",
+        minimize_to_tray=True,
+        onboarding_completed=True,
     )
 
     save_settings(original, path)

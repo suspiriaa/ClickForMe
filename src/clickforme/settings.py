@@ -52,6 +52,8 @@ class AppSettings:
     random_offset: float = 2.0
     loop_enabled: bool = True
     window_geometry: str = ""
+    minimize_to_tray: bool = False
+    onboarding_completed: bool = False
 
 
 _DEFAULTS = AppSettings()
@@ -140,6 +142,8 @@ def _from_mapping(raw: Mapping[str, Any]) -> AppSettings:
         random_offset=_clean_random_offset(merged["random_offset"]),
         loop_enabled=_clean_flag("loop_enabled", merged["loop_enabled"]),
         window_geometry=_clean_geometry(merged["window_geometry"]),
+        minimize_to_tray=_clean_flag("minimize_to_tray", merged["minimize_to_tray"]),
+        onboarding_completed=_clean_flag("onboarding_completed", merged["onboarding_completed"]),
     )
 
 
