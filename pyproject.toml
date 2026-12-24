@@ -55,6 +55,8 @@ testpaths = ["tests"]
 addopts = "--capture=sys"
 # Fail a hung test by name instead of letting CI time out silently.
 timeout = 120
+# The thread method also stops a test stuck inside C code such as Tk, and prints every stack.
+timeout_method = "thread"
 
 [tool.coverage.run]
 source = ["clickforme"]
