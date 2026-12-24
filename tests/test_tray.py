@@ -7,7 +7,10 @@ from pathlib import Path
 
 import pytest
 
-Image = pytest.importorskip("PIL.Image")
+try:
+    from PIL import Image
+except ImportError:  # Pillow comes with pystray, which is installed on Windows only
+    Image = None
 
 from clickforme import tray
 from clickforme.tray import CallbackQueue, TrayController
@@ -135,10 +138,23 @@ def fake_pystray(monkeypatch):
         icon._Icon__queue.put(True)
 
 
+needs_pillow = pytest.mark.skipif(Image is None, reason="Pillow is only installed on Windows")
+
+
+@pytest.fixture(autouse=True)
+def image_loader(monkeypatch):
+    """Without Pillow, stand in for the PNG loader; the controller logic is the same."""
+    if Image is None:
+        monkeypatch.setattr(tray, "_load_image", lambda path: types.SimpleNamespace(size=(32, 32)))
+
+
 @pytest.fixture
 def icon_png(tmp_path: Path) -> Path:
     path = tmp_path / "icon.png"
-    Image.new("RGBA", (32, 32), "red").save(path)
+    if Image is not None:
+        Image.new("RGBA", (32, 32), "red").save(path)
+    else:
+        path.write_bytes(b"")
     return path
 
 
@@ -311,6 +327,7 @@ def test_missing_labels_fall_back_to_english(fake_pystray, icon_png: Path, contr
     assert item_by_key("tray_quit").text == tray.DEFAULT_LABELS["tray_quit"]
 
 
+@needs_pillow
 def test_missing_icon_file_uses_plain_fallback_image(fake_pystray, tmp_path: Path, controllers) -> None:
     started(make_controller(tmp_path / "missing.png", Calls()), controllers)
 

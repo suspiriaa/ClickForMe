@@ -1,7 +1,7 @@
 """Mouse input backends for platform-specific event capture.
 
-Platform backends load lazily: the Windows one needs Win32-only ctypes
-(``WINFUNCTYPE``, ``windll``) that do not exist on macOS or Linux.
+Platform backends load lazily, so only the current platform's backend (and
+the pynput backend it loads) is imported.
 """
 
 from __future__ import annotations

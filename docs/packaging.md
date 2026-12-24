@@ -129,7 +129,7 @@ xvfb-run -a .venv/bin/python scripts/build_release.py
 even to be imported. Build on the oldest distribution you want to support. A
 build only runs on its build machine's glibc version or newer.
 
-Each run deletes `build/pyinstaller/` and `dist/` first.
+Each run deletes `build/pyinstaller/` and `dist/` first. On Windows, `python scripts/run_hidden.py -- <command>` runs the tests or the app on a hidden desktop, so test windows never appear on screen.
 
 ### Checking a build
 

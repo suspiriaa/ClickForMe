@@ -19,12 +19,12 @@ diagnostic probe, collect output from real vendor mice, then decide.
 
 `src/clickforme/input_backends/windows.py` combines:
 
-- pynput's mouse listener for left, right, middle and wheel
-- its own `WH_MOUSE_LL` hook for `WM_XBUTTONDOWN/UP` (X1 and X2, the side buttons)
+- pynput's mouse listener for left, right, middle, the side buttons (X1 and X2,
+  from `WM_XBUTTONDOWN/UP`) and the wheel
 - pynput's keyboard listener
 
-A low-level hook only sees what Windows turns into mouse messages, which means
-buttons 1-5 and the wheels. Any other button either never reaches Windows as a
+pynput uses a low-level mouse hook, which only sees what Windows turns into
+mouse messages: buttons 1-5 and the wheels. Any other button either never reaches Windows as a
 mouse button or arrives as something else (see below).
 
 ## Where extra buttons actually go
@@ -88,7 +88,7 @@ If the probe shows it is worth doing:
    collections found on the system**, and runs its own message loop. It should
    not register the generic mouse page: buttons 1-5 are already covered, and
    skipping it avoids the movement flood.
-2. Keep decoding in pure functions, as `_event_from_windows_message` is today:
+2. Keep decoding in pure functions:
    take the previous and current report bytes plus the device id, and return
    `MouseClickEvent`s with `raw_button="win32-raw:<vid>:<pid>:<usage>"`. These
    can be unit-tested in `tests/test_windows_backend.py` without Windows.

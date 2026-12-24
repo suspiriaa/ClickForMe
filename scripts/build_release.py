@@ -48,7 +48,8 @@ class AppLayout:
     log_file: Path  # where --self-test logs in portable mode
 
 
-def read_version(root: Path = ROOT) -> str:
+def read_version(root: Path | None = None) -> str:
+    root = ROOT if root is None else root
     module = ast.parse((root / "src" / "clickforme" / "__init__.py").read_text(encoding="utf-8"))
     for node in module.body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "__version__" for t in node.targets):
@@ -56,7 +57,9 @@ def read_version(root: Path = ROOT) -> str:
     raise SystemExit("clickforme.__version__ not found")
 
 
-def platform_tag(system: str = sys.platform, machine: str = platform.machine()) -> str:
+def platform_tag(system: str | None = None, machine: str | None = None) -> str:
+    system = sys.platform if system is None else system
+    machine = platform.machine() if machine is None else machine
     arch = _ARCH_NAMES.get(machine.lower(), machine.lower())
     if system == "win32":
         return "win64" if arch == "x86_64" else f"win-{arch}"
@@ -65,12 +68,14 @@ def platform_tag(system: str = sys.platform, machine: str = platform.machine()) 
     return f"linux-{arch}"
 
 
-def archive_name(version: str, tag: str, system: str = sys.platform) -> str:
+def archive_name(version: str, tag: str, system: str | None = None) -> str:
+    system = sys.platform if system is None else system
     extension = ".tar.gz" if system.startswith("linux") else ".zip"
     return f"{APP_NAME}-{version}-{tag}{extension}"
 
 
-def app_layout(dist: Path, system: str = sys.platform) -> AppLayout:
+def app_layout(dist: Path, system: str | None = None) -> AppLayout:
+    system = sys.platform if system is None else system
     if system == "darwin":
         bundle = dist / f"{APP_NAME}.app"
         # In portable mode the app writes next to the .app bundle (resources.app_dir).
