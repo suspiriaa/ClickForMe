@@ -169,3 +169,137 @@ def test_tar_archive_does_not_carry_the_builders_user(tmp_path: Path) -> None:
     with tarfile.open(archive) as bundle:
         owners = {(m.uid, m.gid, m.uname, m.gname) for m in bundle.getmembers()}
     assert owners == {(0, 0, "root", "root")}
+
+
+# --- the build() orchestration, with tools faked --------------------------------------
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch):
+    """A throwaway project root with the build constants pointed at it."""
+    root = tmp_path / "project"
+    (root / "src" / "clickforme").mkdir(parents=True)
+    (root / "src" / "clickforme" / "__init__.py").write_text('__version__ = "9.8.7"\n', encoding="utf-8")
+    (root / "LICENSE").write_text("MIT", encoding="utf-8")
+    (root / "logos").mkdir()
+    for asset in build_release.RUNTIME_ASSETS:
+        (root / asset).write_bytes(b"png")
+    monkeypatch.setattr(build_release, "ROOT", root)
+    monkeypatch.setattr(build_release, "DIST_DIR", root / "dist")
+    monkeypatch.setattr(build_release, "WORK_DIR", root / "build" / "pyinstaller")
+    monkeypatch.setattr(build_release.platform, "machine", lambda: "x86_64")
+    return root
+
+
+class FakeTools:
+    """Stands in for pytest, PyInstaller and ditto; records every command."""
+
+    def __init__(self, dist: Path, system: str, make_executable: bool = True, fail_step: str | None = None) -> None:
+        self.dist, self.system, self.make_executable, self.fail_step = dist, system, make_executable, fail_step
+        self.commands: list[list[str]] = []
+
+    def __call__(self, command, check):
+        self.commands.append(list(command))
+        if self.fail_step and self.fail_step in " ".join(command):
+            raise build_release.subprocess.CalledProcessError(3, command)
+        if "PyInstaller" in command and self.make_executable:
+            layout = build_release.app_layout(self.dist, self.system)
+            layout.executable.parent.mkdir(parents=True, exist_ok=True)
+            layout.executable.write_bytes(b"app")
+        if command[0] == "ditto" and "-c" in command:
+            Path(command[-1]).write_bytes(b"zip")  # the final mac zip
+        elif command[0] == "ditto":
+            Path(command[-1]).mkdir(parents=True)  # staging a copy of the .app
+
+
+@pytest.mark.parametrize(
+    ("system", "archive"),
+    [
+        ("win32", "ClickForMe-9.8.7-win64.zip"),
+        ("linux", "ClickForMe-9.8.7-linux-x86_64.tar.gz"),
+        ("darwin", "ClickForMe-9.8.7-macos-x86_64.zip"),
+    ],
+)
+def test_build_tests_builds_and_archives(project: Path, monkeypatch, capsys, system: str, archive: str) -> None:
+    monkeypatch.setattr(build_release.sys, "platform", system)
+    tools = FakeTools(project / "dist", system)
+    monkeypatch.setattr(build_release.subprocess, "run", tools)
+    (project / "dist" / "stale").mkdir(parents=True)
+
+    assert build_release.build(skip_tests=False) == 0
+
+    steps = [command[2] if command[1] == "-m" else command[0] for command in tools.commands]
+    assert steps[:2] == ["pytest", "PyInstaller"]
+    assert not (project / "dist" / "stale").exists()  # dist is cleaned first
+    assert (project / "dist" / archive).is_file()
+    assert (project / "dist" / f"{archive}.sha256").is_file()
+    if system == "darwin":
+        assert [command[0] for command in tools.commands[2:]] == ["ditto", "ditto"]
+    else:
+        assert (project / "dist" / "ClickForMe" / "LICENSE.txt").read_text(encoding="utf-8") == "MIT"
+    assert archive in capsys.readouterr().out
+
+
+def test_build_can_skip_tests(project: Path, monkeypatch) -> None:
+    monkeypatch.setattr(build_release.sys, "platform", "linux")
+    tools = FakeTools(project / "dist", "linux")
+    monkeypatch.setattr(build_release.subprocess, "run", tools)
+
+    build_release.build(skip_tests=True)
+
+    assert not any("pytest" in command for command in tools.commands)
+
+
+def test_build_fails_when_pyinstaller_leaves_no_executable(project: Path, monkeypatch) -> None:
+    monkeypatch.setattr(build_release.sys, "platform", "linux")
+    monkeypatch.setattr(build_release.subprocess, "run", FakeTools(project / "dist", "linux", make_executable=False))
+
+    with pytest.raises(SystemExit, match="is missing"):
+        build_release.build(skip_tests=True)
+
+
+def test_a_failing_step_names_itself(project: Path, monkeypatch) -> None:
+    monkeypatch.setattr(build_release.sys, "platform", "linux")
+    monkeypatch.setattr(build_release.subprocess, "run", FakeTools(project / "dist", "linux", fail_step="PyInstaller"))
+
+    with pytest.raises(SystemExit, match=r"PyInstaller build failed \(exit code 3\)"):
+        build_release.build(skip_tests=True)
+
+
+def test_missing_tool_is_reported(project: Path, monkeypatch) -> None:
+    def no_such_tool(command, check):
+        raise FileNotFoundError(command[0])
+
+    monkeypatch.setattr(build_release.subprocess, "run", no_such_tool)
+
+    with pytest.raises(SystemExit, match="Run tests failed"):
+        build_release.build(skip_tests=False)
+
+
+def test_missing_logo_warns_and_annotates_ci(project: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(build_release.sys, "platform", "linux")
+    monkeypatch.setattr(build_release.subprocess, "run", FakeTools(project / "dist", "linux"))
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    (project / build_release.RUNTIME_ASSETS[0]).unlink()
+
+    build_release.build(skip_tests=True)
+
+    out = capsys.readouterr().out
+    assert f"WARNING: {build_release.RUNTIME_ASSETS[0]} is missing" in out
+    assert "::warning::" in out
+
+
+def test_main_smoke_runs_the_self_test_only(project: Path, monkeypatch) -> None:
+    seen = {}
+    monkeypatch.setattr(build_release, "run_smoke_test", lambda layout, timeout: seen.update(layout=layout, timeout=timeout) or 7)
+    monkeypatch.setattr(build_release, "build", lambda skip_tests: pytest.fail("must not build"))
+
+    assert build_release.main(["--smoke", "--smoke-timeout", "12"]) == 7
+    assert seen == {"layout": build_release.app_layout(project / "dist"), "timeout": 12.0}
+
+
+def test_main_builds_by_default(monkeypatch) -> None:
+    monkeypatch.setattr(build_release, "build", lambda skip_tests: 0 if skip_tests else 5)
+
+    assert build_release.main([]) == 5
+    assert build_release.main(["--skip-tests"]) == 0
