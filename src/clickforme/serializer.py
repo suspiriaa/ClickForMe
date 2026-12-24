@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import errno
 import json
+import os
+import secrets
+import shutil
 import unicodedata
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -190,7 +194,8 @@ def save_recording(
 
     ``updated_at`` is set to the current UTC time and ``created_at`` is
     filled in when empty. Invalid metadata raises
-    :class:`RecordingValidationError` before anything is written.
+    :class:`RecordingValidationError` before anything is written, and the
+    file is replaced atomically, so a failed save keeps the previous file.
     """
     payload = build_payload(
         actions,
@@ -198,10 +203,39 @@ def save_recording(
         record_screen_size=record_screen_size,
         metadata=touch_metadata(metadata or RecordingMetadata()),
     )
-    # Encode before opening the file: a failure here must not truncate an existing recording.
     data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-    path.write_bytes(data)
+    _write_atomically(path, data)
     return parse_recording_metadata(payload["metadata"])
+
+
+def _write_atomically(path: Path, data: bytes) -> None:
+    """Replace ``path`` with ``data`` so it never holds a partial file.
+
+    The bytes go to a temporary file in the same directory, are flushed to
+    disk, and then swapped in with :func:`os.replace`. On any failure the
+    temporary file is removed and the existing file is left as it was.
+    Writing through a symlink updates its target, an existing file keeps its
+    permission bits, and a read-only file is refused as a plain write would
+    be (a rename alone could replace it on POSIX).
+    """
+    target = path.resolve() if path.is_symlink() else path
+    if target.exists() and not os.access(target, os.W_OK):
+        raise PermissionError(errno.EACCES, "Recording file is read-only", str(target))
+    temp_path = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
+    try:
+        with open(temp_path, "xb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if target.exists():
+            shutil.copymode(target, temp_path)
+        os.replace(temp_path, target)
+    except BaseException as error:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except OSError as cleanup_error:
+            error.add_note(f"Could not remove temporary file {temp_path}: {cleanup_error}")
+        raise
 
 
 def load_recording(path: Path) -> list[RecordedAction]:

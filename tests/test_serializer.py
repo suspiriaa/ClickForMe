@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -10,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from clickforme import serializer as serializer_module
 from clickforme.models import RecordedAction, RecordingMetadata
 from clickforme.serializer import (
     MAX_NOTES_LENGTH,
@@ -320,6 +323,96 @@ def test_unencodable_action_text_leaves_an_existing_file_untouched() -> None:
         with pytest.raises(UnicodeEncodeError):
             save_recording(recording_path, [broken])
         assert recording_path.read_bytes() == b"ORIGINAL"
+
+
+@pytest.mark.parametrize("failing_call", ["fsync", "replace"])
+def test_failure_during_atomic_write_keeps_original_and_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing_call: str
+) -> None:
+    recording_path = tmp_path / "keep.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise OSError(f"simulated {failing_call} failure")
+
+    monkeypatch.setattr(serializer_module.os, failing_call, fail)
+    with pytest.raises(OSError, match=f"simulated {failing_call} failure"):
+        save_recording(recording_path, [sample_action()])
+
+    assert recording_path.read_bytes() == b"ORIGINAL"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["keep.cfm.json"]
+
+
+def test_atomic_write_replaces_content_and_leaves_no_temp_files(tmp_path: Path) -> None:
+    recording_path = tmp_path / "rewrite.cfm.json"
+    recording_path.write_bytes(b"OLD CONTENT")
+    save_recording(recording_path, [sample_action()], language="it")
+
+    actions, metadata = load_recording_with_metadata(recording_path)
+    assert len(actions) == 1
+    assert metadata["language"] == "it"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["rewrite.cfm.json"]
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root can write read-only files")
+def test_read_only_file_is_refused_and_left_untouched(tmp_path: Path) -> None:
+    recording_path = tmp_path / "locked.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+    recording_path.chmod(stat.S_IREAD)
+    try:
+        with pytest.raises(PermissionError, match="read-only"):
+            save_recording(recording_path, [sample_action()])
+        assert recording_path.read_bytes() == b"ORIGINAL"
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["locked.cfm.json"]
+    finally:
+        recording_path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_cleanup_failure_is_reported_without_hiding_the_original_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording_path = tmp_path / "keep.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+
+    def fail_replace(*_args: object) -> None:
+        raise OSError("simulated replace failure")
+
+    def fail_unlink(self: Path, missing_ok: bool = False) -> None:
+        raise OSError("simulated unlink failure")
+
+    monkeypatch.setattr(serializer_module.os, "replace", fail_replace)
+    monkeypatch.setattr(Path, "unlink", fail_unlink)
+    with pytest.raises(OSError, match="simulated replace failure") as raised:
+        save_recording(recording_path, [sample_action()])
+    monkeypatch.undo()
+
+    assert any("Could not remove temporary file" in note for note in raised.value.__notes__)
+    assert recording_path.read_bytes() == b"ORIGINAL"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_atomic_write_keeps_existing_file_permissions(tmp_path: Path) -> None:
+    recording_path = tmp_path / "private.cfm.json"
+    recording_path.write_bytes(b"{}")
+    recording_path.chmod(0o600)
+    save_recording(recording_path, [sample_action()])
+    assert recording_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_atomic_write_through_a_symlink_updates_the_target(tmp_path: Path) -> None:
+    target = tmp_path / "real.cfm.json"
+    target.write_bytes(b"ORIGINAL")
+    link = tmp_path / "link.cfm.json"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("creating symlinks is not permitted here")
+
+    save_recording(link, [sample_action()], language="ja")
+
+    assert link.is_symlink()
+    _actions, metadata = load_recording_with_metadata(target)
+    assert metadata["language"] == "ja"
 
 
 @pytest.mark.parametrize("version", [1, None])
