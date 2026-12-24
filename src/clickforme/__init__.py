@@ -13,6 +13,7 @@ __all__ = [
     "mouse_buttons",
     "recorder",
     "player",
+    "presets",
     "resources",
     "serializer",
     "screen_utils",

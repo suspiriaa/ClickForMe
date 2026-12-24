@@ -7,44 +7,45 @@ ClickForMe is a lightweight desktop utility for recording and replaying simple c
 ## Current Baseline
 
 - Global hotkeys for record, stop, play, clear, and pause/resume
-- Mouse click recording with per-step delay tracking
-- Scroll recording and playback
-- Keyboard key and hotkey recording support
+- Mouse click, scroll, keyboard key, and hotkey chord recording with per-step delays
 - Editable delays in the desktop UI
-- Save and load `.cfm.json` recording files
-- Validation for malformed `.cfm.json` payloads
+- Save and load `.cfm.json` recording files (format version 2, with title, notes, and tags)
+- Validation for malformed recording files, and atomic saves that never leave a half-written file
 - Resolution-aware and multi-monitor-aware playback
 - Optional human-like movement variation
-- Multi-language UI support with a maintainable translation catalog
-- Baseline automated tests and GitHub Actions CI
-- Basic error handling and status feedback
+- Persistent settings with an opt-in portable mode
+- Playback presets with import and export (core module)
+- Twelve UI languages, one translation module per language
+- Windows executable and portable zip built with PyInstaller
+- Tag-triggered release workflow with a packaged-app smoke test
+- Rotating log file and crash logging for the packaged app
+- UI split into a controller, view, layout builders, and pure helper modules with automated tests
+
+## In Progress
+
+- Tray icon with minimize-to-tray, drag-and-drop loading, and the first-run quick tour: modules are done, UI wiring is in progress
+- Playback presets panel in the UI
+- macOS and Linux builds: cross-platform screen handling, a three-OS CI test matrix, and per-platform release archives
 
 ## Next Priorities
 
-- Build a Windows executable packaging flow
-- Reduce the remaining size and responsibility of `ui.py`
-- Improve release workflow polish and GitHub issue triage
-- Add UI-focused tests for extracted helper modules
-- Refine screenshots and demo assets
-- Explore raw input handling for vendor-specific mouse buttons
+- Run the release workflow on GitHub once as a dry run, then cut the first multi-platform release
+- Native-speaker review for the Japanese, Chinese, Korean, and Polish translations and for the newer strings in every language
+- Refresh screenshots and demo GIFs for the new UI
+- Collect real vendor-mouse data with a raw input probe before deciding on vendor-specific button support (see [raw-input-spike.md](raw-input-spike.md))
 
 ## Later Improvements
 
-- Tray icon support and minimize-to-tray behavior
-- Import/export presets
-- Per-recording metadata such as title, notes, and tags
-- Additional localization packs and translation review passes
-- Drag-and-drop loading for recording files
-- Simple onboarding overlay for first-time users
-- Portable mode for running without installation
+- Code signing for Windows and notarization for macOS
+- Wayland support on Linux, where global input capture is restricted
+- Per-step editing beyond delays, such as moving or duplicating actions
+- Playback speed multiplier
 
 ## Suggested Issue Ideas
 
-1. Build a Windows executable packaging flow
-2. Implement Windows tray icon support
-3. Add drag-and-drop loading for recording files
-4. Add per-recording metadata such as title and notes
-5. Improve playback status feedback and error handling
-6. Explore raw input handling for vendor-specific mouse buttons
-7. Add UI-focused tests for extracted helper modules
-8. Split the translation catalog into smaller maintainable files
+1. Native-speaker translation review for one language
+2. Refresh screenshots and demo GIFs
+3. Collect raw input data from vendor mice with extra side buttons
+4. Add a playback speed multiplier
+5. Add move up / move down / duplicate for recorded actions
+6. Investigate Windows code signing options for an open-source project

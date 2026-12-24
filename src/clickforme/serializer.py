@@ -210,18 +210,18 @@ def save_recording(
         metadata=touch_metadata(metadata or RecordingMetadata()),
     )
     data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-    _write_atomically(path, data)
+    write_file_atomically(path, data)
     return parse_recording_metadata(payload["metadata"])
 
 
-def _write_atomically(path: Path, data: bytes) -> None:
+def write_file_atomically(path: Path, data: bytes) -> None:
     """Replace ``path`` with ``data`` so it never holds a partial file.
 
     The bytes go to a short-named temporary file in the same directory, are
     flushed to disk, and are then swapped in with :func:`os.replace`. If an
     exception interrupts this, the temporary file is removed and the existing
     file is left as it was; a hard kill can leave a ``.cfm-*.tmp`` file
-    behind, never a damaged recording.
+    behind, never a damaged file. Used for recordings and preset files.
 
     Kept from a plain write: writing through a symlink updates its target,
     an existing file keeps its permission bits when the file system allows
