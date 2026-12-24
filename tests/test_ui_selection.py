@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import queue
+
 import pytest
 
 from clickforme.models import RecordedAction
 from clickforme.ui_selection import (
     build_selection_text,
     delete_action,
+    drain_action_queue,
     parse_delay_input,
+    reindex_actions,
     update_action_delay,
 )
 
@@ -84,3 +88,37 @@ def test_build_selection_text_passes_action_details_to_translator() -> None:
 
     # The echo translator has no "mouse_button_left" entry, so the label falls back to the raw name.
     assert text == "selection_format[button=left,index=2,monitor=Display 2,x=200,y=100]"
+
+
+def test_reindex_actions_numbers_actions_from_one() -> None:
+    actions = [make_action(5), make_action(9), make_action(2)]
+
+    reindex_actions(actions)
+
+    assert [action.index for action in actions] == [1, 2, 3]
+
+
+def test_drain_action_queue_appends_recorded_actions_with_next_index() -> None:
+    actions = [make_action(1)]
+    pending: queue.Queue[object] = queue.Queue()
+    pending.put(make_action(0, delay=0.1))
+    pending.put(make_action(0, delay=0.2))
+
+    refreshed = drain_action_queue(pending, actions)
+
+    assert refreshed is True
+    assert [(action.index, action.delay) for action in actions] == [(1, 0.5), (2, 0.1), (3, 0.2)]
+    assert pending.empty()
+
+
+def test_drain_action_queue_treats_other_items_as_refresh_requests() -> None:
+    actions: list[RecordedAction] = []
+    pending: queue.Queue[object] = queue.Queue()
+    pending.put("refresh")
+
+    assert drain_action_queue(pending, actions) is True
+    assert actions == []
+
+
+def test_drain_action_queue_reports_no_refresh_for_empty_queue() -> None:
+    assert drain_action_queue(queue.Queue(), []) is False

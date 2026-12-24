@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
+import pytest
+
 from clickforme.ui_actions import (
     FILE_ACTION_SPECS,
     HOTKEY_BINDINGS,
     HOTKEY_HINTS,
     PRIMARY_ACTION_SPECS,
+    UIActionSpec,
+    event_key_name,
+    pack_options,
 )
 
 
@@ -40,3 +47,26 @@ def test_every_hotkey_action_also_has_a_button() -> None:
     button_actions = {spec.action_name for spec in PRIMARY_ACTION_SPECS}
 
     assert set(HOTKEY_BINDINGS.values()) <= button_actions
+
+
+def test_pack_options_adds_padx_only_when_spec_has_it() -> None:
+    padded = UIActionSpec("btn_record", "start_recording", "Primary.TButton", "left", (0, 8))
+    plain = UIActionSpec("btn_clear", "clear_actions", "Danger.TButton", "left")
+
+    assert pack_options(padded) == {"side": "left", "padx": (0, 8)}
+    assert pack_options(plain) == {"side": "left"}
+
+
+@pytest.mark.parametrize(
+    ("keysym", "char", "expected"),
+    [
+        ("Return", "\r", "Return"),
+        ("", "a", "a"),
+        (None, " b ", "b"),
+        ("", "", ""),
+        (None, None, ""),
+        ("  ", "", ""),
+    ],
+)
+def test_event_key_name_prefers_keysym_then_char(keysym, char, expected: str) -> None:
+    assert event_key_name(SimpleNamespace(keysym=keysym, char=char)) == expected
