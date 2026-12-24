@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import font as tkfont
+from tkinter import ttk
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,7 @@ from clickforme.ui_presets_panel import (
     playback_bridge,
 )
 from clickforme.ui_theme import apply_theme
+from clickforme.ui_theme import font as theme_font
 
 
 @pytest.fixture(autouse=True)
@@ -476,6 +479,31 @@ def test_panel_builds_with_every_real_language(tk_root: tk.Tk, language: str) ->
     panel.card.pack()
     tk_root.update()
     assert panel.buttons["save"].cget("text") == catalog["btn_preset_save"]
+    panel.card.destroy()
+
+
+# The card sits in the right column under the action editor (about 44 average characters wide).
+# Any wider and it widens that column, so the recorded-actions table loses its Delay column at
+# the default 1120 px window. Measured in average characters so the limit follows display scaling.
+MAX_CARD_WIDTH_IN_CHARACTERS = 44
+
+
+@pytest.mark.parametrize("language", sorted(LOCALE_CATALOGS))
+def test_card_stays_narrower_than_the_action_editor(tk_root: tk.Tk, language: str) -> None:
+    catalog = LOCALE_CATALOGS[language]
+    harness = Harness([preset("Farm")])
+    panel = build_presets_panel(
+        tk_root, translate=lambda key, **kwargs: catalog[key].format(**kwargs), controller=harness.controller
+    )
+    panel.card.pack()
+    tk_root.update()
+    average = tkfont.Font(root=tk_root, font=theme_font(10)).measure("0")  # the app's base font
+    assert panel.card.winfo_reqwidth() <= MAX_CARD_WIDTH_IN_CHARACTERS * average, panel.card.winfo_reqwidth()
+    for name, button in panel.buttons.items():
+        label_width = tkfont.Font(font=ttk.Style(tk_root).lookup(str(button.cget("style")), "font")).measure(
+            str(button.cget("text"))
+        )
+        assert button.winfo_width() >= label_width, (name, button.winfo_width(), label_width)
     panel.card.destroy()
 
 
