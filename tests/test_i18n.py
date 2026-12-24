@@ -81,6 +81,25 @@ def test_app_name_extension_and_hotkeys_are_not_translated(language: str) -> Non
     assert mismatches == {}
 
 
+STAT_CARD_LABEL_KEYS = {"stat_record", "stat_monitors", "stat_human", "stat_input"}
+STAT_CARD_VALUE_KEYS = sorted(
+    {key for key in ENGLISH if key.startswith("stat_") and key not in STAT_CARD_LABEL_KEYS} | {"monitor_all"}
+)
+SPACE_BETWEEN_PLACEHOLDER_AND_CJK = re.compile(r"\}\s+[\u3000-\u9fff\uff00-\uffef]|[\u3000-\u9fff\uff00-\uffef]\s+\{")
+
+
+@pytest.mark.parametrize("language", ["ja", "zh"])
+def test_cjk_stat_card_values_do_not_wrap_badly(language: str) -> None:
+    """Narrow stat cards wrap at spaces: a trailing "。" or a spaced-out count ends up alone on a line."""
+    catalog = LOCALE_CATALOGS[language]
+    trailing_period = [key for key in STAT_CARD_VALUE_KEYS if catalog[key].endswith("。")]
+    spaced_placeholder = [
+        key for key in STAT_CARD_VALUE_KEYS if SPACE_BETWEEN_PLACEHOLDER_AND_CJK.search(catalog[key])
+    ]
+    assert trailing_period == []
+    assert spaced_placeholder == []
+
+
 def test_translations_are_filled_to_the_full_english_key_set() -> None:
     for language, catalog in TRANSLATIONS.items():
         assert set(catalog) == set(ENGLISH), language
