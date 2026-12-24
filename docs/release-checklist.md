@@ -26,18 +26,21 @@ Use this checklist before publishing a new public version of ClickForMe.
 See [packaging.md](packaging.md) for build and release details.
 
 - Confirm `__version__` in `src/clickforme/__init__.py` is the version being released
-- Run `.\scripts\build_windows.ps1` locally and confirm it finishes without warnings
-- Run the **Release** workflow by hand (dry run) and confirm the zip artifact appears
-- On a clean Windows machine without Python, unzip the build and launch `ClickForMe.exe`
-- Confirm the window icon and header logo appear
-- Check global hotkeys (F6-F10), recording, and playback in the packaged build
-- Note any SmartScreen or antivirus warnings in the release notes
+- Confirm the **CI** workflow is green on Windows, macOS and Linux
+- Run the **Release** workflow by hand (dry run) and confirm all three archives appear as artifacts
+- Read each platform's "Smoke-test the packaged app" log in that run; it should end with "Self-test passed"
+- On a clean machine of each platform, without Python, unpack the build and check:
+  - the app starts, and the window icon and header logo appear
+  - global hotkeys (F6-F10), recording, and playback work
+- Windows: the tray icon appears; note any SmartScreen or antivirus warnings in the release notes
+- macOS: the first-launch steps and the Accessibility and Input Monitoring prompts match [packaging.md](packaging.md)
+- Linux: test in an X11 session on the oldest supported distribution (Ubuntu 22.04)
 
 ## Release Steps
 
 - Review and update [CHANGELOG.md](../CHANGELOG.md)
 - Add `docs/release-notes-v<version>.md`; the release workflow uses it as the notes
 - Push the `v<version>` tag and wait for the **Release** workflow to finish
-- Open the draft release and check that the zip and `.sha256` are attached
+- Open the draft release and check that the three archives and their `.sha256` files are attached
 - Publish the draft release
 - Announce support links only if they are active and accurate

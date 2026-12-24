@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import ctypes
+import importlib
 import sys
 import time
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -88,16 +92,16 @@ def test_side_button_uses_windows_click_path() -> None:
         player_module._send_xbutton_click = original_send_xbutton_click
 
 
-def test_scroll_action_uses_pyautogui_scroll() -> None:
+@pytest.mark.parametrize(("platform_name", "expected"), [("win32", [-240]), ("darwin", [-2]), ("linux", [-2])])
+def test_scroll_action_uses_pyautogui_scroll(monkeypatch, platform_name: str, expected: list[int]) -> None:
+    # pyautogui scrolls in 120-unit wheel deltas on Windows, in lines/clicks elsewhere.
     scrolled = []
-    player = Player()
-    original_scroll = player_module.pyautogui.scroll
-    try:
-        player_module.pyautogui.scroll = lambda amount: scrolled.append(amount)
-        player._perform_scroll(-2)
-        assert scrolled == [-240]
-    finally:
-        player_module.pyautogui.scroll = original_scroll
+    monkeypatch.setattr(sys, "platform", platform_name)
+    monkeypatch.setattr(player_module.pyautogui, "scroll", lambda amount: scrolled.append(amount))
+
+    Player()._perform_scroll(-2)
+
+    assert scrolled == expected
 
 
 def test_key_action_uses_pyautogui_press() -> None:
@@ -124,10 +128,58 @@ def test_hotkey_action_uses_pyautogui_hotkey() -> None:
         player_module.pyautogui.hotkey = original_hotkey
 
 
+@pytest.mark.parametrize(
+    ("platform_name", "key_name", "expected"),
+    [
+        ("win32", "cmd", "win"),
+        ("win32", "command", "win"),
+        ("linux", "cmd", "win"),
+        ("darwin", "cmd", "command"),
+        ("darwin", "command", "command"),
+        ("darwin", "ctrl_l", "ctrlleft"),
+        ("win32", "page_down", "pgdn"),
+        # The recorder stores Cmd as "win"; pyautogui on macOS only knows "command".
+        ("darwin", "win", "command"),
+        ("darwin", "winleft", "command"),
+        ("darwin", "cmd_r", "command"),
+        ("win32", "win", "win"),
+        ("linux", "win", "win"),
+    ],
+)
+def test_key_names_map_per_platform(monkeypatch, platform_name: str, key_name: str, expected: str) -> None:
+    monkeypatch.setattr(sys, "platform", platform_name)
+
+    assert player_module._map_key_name_to_pyautogui(key_name) == expected
+
+
+def test_cmd_hotkey_recorded_as_win_replays_as_command_on_macos(monkeypatch) -> None:
+    triggered = []
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(player_module.pyautogui, "hotkey", lambda *keys: triggered.append(keys))
+
+    Player()._perform_hotkey("win+c")
+
+    assert triggered == [("command", "c")]
+
+
+def test_side_buttons_go_through_the_cross_platform_sender(monkeypatch) -> None:
+    sent: list[tuple[int, int]] = []
+    monkeypatch.setattr(player_module, "send_xbutton_click", lambda number, click_count=1: sent.append((number, click_count)))
+
+    player_module._send_xbutton_click(1, 3)
+
+    assert sent == [(1, 3)]
+
+
+def test_player_imports_where_ctypes_has_no_windll(monkeypatch) -> None:
+    monkeypatch.delattr(ctypes, "windll", raising=False)  # as on macOS and Linux
+
+    importlib.reload(player_module)
+
+
 def run() -> None:
     test_pause_blocks_click_until_resume()
     test_side_button_uses_windows_click_path()
-    test_scroll_action_uses_pyautogui_scroll()
     test_key_action_uses_pyautogui_press()
     test_hotkey_action_uses_pyautogui_hotkey()
 
