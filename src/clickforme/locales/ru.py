@@ -105,7 +105,7 @@ STRINGS: dict[str, str] = {
     "keyboard_hotkey_format": "Сочетание: {key_label}",
     "stat_input": "Инспектор Ввода",
     "stat_input_idle": "Ввод пока не обнаружен",
-    "stat_input_detected": "{button} | raw: {raw}",
+    "stat_input_detected": "{button} | сырое: {raw}",
     "col_button": "Кнопка",
     "mouse_button_left": "Левая",
     "mouse_button_right": "Правая",

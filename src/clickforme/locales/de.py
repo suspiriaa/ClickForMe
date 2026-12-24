@@ -102,7 +102,7 @@ STRINGS: dict[str, str] = {
     "scroll_direction_up": "Nach Oben Scrollen",
     "scroll_direction_down": "Nach Unten Scrollen",
     "keyboard_action_format": "Taste: {key_label}",
-    "keyboard_hotkey_format": "Kuerzel: {key_label}",
+    "keyboard_hotkey_format": "Kürzel: {key_label}",
     "stat_input": "Eingabe-Inspektor",
     "stat_input_idle": "Noch keine Eingabe erkannt",
     "stat_input_detected": "{button} | roh: {raw}",

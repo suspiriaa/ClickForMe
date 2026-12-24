@@ -104,7 +104,7 @@ STRINGS: dict[str, str] = {
     "keyboard_action_format": "Tecla: {key_label}",
     "keyboard_hotkey_format": "Atajo: {key_label}",
     "stat_input": "Inspector de Entrada",
-    "stat_input_idle": "Aun no se detecto ninguna entrada",
+    "stat_input_idle": "Aún no se detectó ninguna entrada",
     "stat_input_detected": "{button} | bruto: {raw}",
     "col_button": "Botón",
     "mouse_button_left": "Izquierdo",

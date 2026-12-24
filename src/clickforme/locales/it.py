@@ -100,7 +100,7 @@ STRINGS: dict[str, str] = {
     "play_pause_missing": "Non c'è una riproduzione attiva da mettere in pausa o riprendere.",
     "position_not_applicable": "-",
     "scroll_direction_up": "Scorri Su",
-    "scroll_direction_down": "Scorri Giu",
+    "scroll_direction_down": "Scorri Giù",
     "keyboard_action_format": "Tasto: {key_label}",
     "keyboard_hotkey_format": "Scorciatoia: {key_label}",
     "stat_input": "Ispettore Input",
