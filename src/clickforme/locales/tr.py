@@ -57,7 +57,7 @@ STRINGS: dict[str, str] = {
     "btn_repo": "GitHub Sayfası",
     "btn_patreon": "Patreon",
     "btn_support": "Buy Me a Coffee",
-    "link_missing": "Bağlantı henüz ayarlanmadı. URL alanlarını doldurabilirsin.",
+    "link_missing": "Bu bağlantı henüz kullanılamıyor.",
     "monitor_primary": "Birincil",
     "monitor_unknown": "Bilinmeyen",
     "monitor_all": "{count} monitör algılandı",
