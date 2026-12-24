@@ -1490,3 +1490,17 @@ def test_language_change_keeps_the_preset_selection(app) -> None:
     labels = [str(widget.cget("text")) for widget in iter_widgets(app.root) if isinstance(widget, ttk.Label)]
     assert tr("preset_section_title", "en") in labels
     assert app.presets.selected_name == "Careful"
+
+
+def test_table_shortcuts_do_not_swallow_keys_while_recording(app) -> None:
+    """While recording, Ctrl+D on the table must reach the recorder like any other key."""
+    app.start_recording()
+    tree = app.view.widgets.tree
+    app.root.deiconify()
+    tree.focus_force()
+    pump(app)
+
+    tree.event_generate("<Control-d>")
+    pump(app)
+
+    assert ("press", "d") in app.capture.recorder.key_events

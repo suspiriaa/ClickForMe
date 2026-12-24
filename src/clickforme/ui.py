@@ -132,6 +132,7 @@ class ClickForMeApp:
             move_up=lambda: self.editor.move_up(),
             move_down=lambda: self.editor.move_down(),
             duplicate_action=lambda: self.editor.duplicate(),
+            editing_blocked=lambda: self.session.busy,
         )
 
     def bind_window_events(self) -> None:

@@ -79,6 +79,7 @@ class UICallbacks:
     move_up: Callable[[], None]
     move_down: Callable[[], None]
     duplicate_action: Callable[[], None]
+    editing_blocked: Callable[[], bool] = lambda: False
 
     def editor_commands(self) -> EditorCommands:
         return EditorCommands(
@@ -87,6 +88,7 @@ class UICallbacks:
             move_up=self.move_up,
             move_down=self.move_down,
             duplicate=self.duplicate_action,
+            is_blocked=self.editing_blocked,
         )
 
 

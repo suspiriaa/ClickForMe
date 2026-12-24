@@ -22,6 +22,7 @@ class EditorCommands:
     move_up: Command
     move_down: Command
     duplicate: Command
+    is_blocked: Callable[[], bool] = lambda: False  # True while recording or playback runs
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,11 @@ def _build_step_buttons(editor: ttk.Frame, translate: Translate, commands: Edito
 
 
 def bind_step_shortcuts(tree: ttk.Treeview, commands: EditorCommands) -> None:
-    """Alt+Up / Alt+Down move the selected step, Ctrl+D duplicates it (only while the table has focus)."""
+    """Alt+Up / Alt+Down move the selected step, Ctrl+D duplicates it (only while the table has focus).
+
+    While editing is blocked (recording or playback), the keys are left alone so
+    they reach the window's other bindings, including the recorder.
+    """
     shortcuts = (
         ("<Alt-Up>", commands.move_up),
         ("<Alt-Down>", commands.move_down),
@@ -82,11 +87,13 @@ def bind_step_shortcuts(tree: ttk.Treeview, commands: EditorCommands) -> None:
         ("<Control-D>", commands.duplicate),
     )
     for sequence, command in shortcuts:
-        tree.bind(sequence, _shortcut_handler(command))
+        tree.bind(sequence, _shortcut_handler(command, commands.is_blocked))
 
 
-def _shortcut_handler(command: Command) -> Callable[[tk.Event], str]:
-    def handle(_event: tk.Event) -> str:
+def _shortcut_handler(command: Command, is_blocked: Callable[[], bool]) -> Callable[[tk.Event], str | None]:
+    def handle(_event: tk.Event) -> str | None:
+        if is_blocked():
+            return None
         command()
         return "break"  # Keep the Treeview's own Up/Down bindings from moving the selection too.
 
