@@ -23,3 +23,17 @@ def test_resource_root_uses_source_tree_when_not_frozen(monkeypatch) -> None:
 
     assert resources.is_frozen() is False
     assert resources.resource_root() == resources.SOURCE_ROOT
+
+
+def test_app_dir_is_exe_folder_when_frozen(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "ClickForMe.exe"))
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_internal"), raising=False)
+
+    assert resources.app_dir() == tmp_path
+
+
+def test_app_dir_is_source_root_when_not_frozen(monkeypatch) -> None:
+    monkeypatch.delattr(sys, "frozen", raising=False)
+
+    assert resources.app_dir() == resources.SOURCE_ROOT
