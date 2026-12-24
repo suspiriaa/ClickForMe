@@ -227,3 +227,6 @@ Desktop.ini
 /idle test.xlsx
 /IdleHeroTD Data Sheet.xlsx
 /IHTD_BeginnerGuide_June2025.pdf
+
+# Packaging: the project spec is tracked even though *.spec is ignored above.
+!/packaging/clickforme.spec
