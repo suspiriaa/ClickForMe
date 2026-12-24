@@ -20,6 +20,7 @@ from clickforme.screen_utils import resolve_playback_target
 @pytest.fixture(autouse=True)
 def fresh_warnings(monkeypatch):
     monkeypatch.setattr(screen_utils, "_warned", set())
+    monkeypatch.setattr(screen_utils, "_display_cache", None)
 
 
 def test_resolve_playback_target_prefers_matching_monitor() -> None:
@@ -253,10 +254,17 @@ def test_repeated_failures_warn_once(monkeypatch, caplog) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
     fake_xlib(monkeypatch, connect_error=OSError("no display"))
     fake_pyautogui(monkeypatch)
+    now = [0.0]
+    monkeypatch.setattr(screen_utils.time, "monotonic", lambda: now[0])
+    attempts = []
+    original = screen_utils._x11_displays
+    monkeypatch.setattr(screen_utils, "_x11_displays", lambda: attempts.append(1) or original())
 
     for _ in range(3):
+        now[0] += screen_utils.DISPLAY_CACHE_SECONDS + 1  # past the cache every time
         screen_utils.list_monitors()
 
+    assert len(attempts) == 3
     assert caplog.text.count("no display") == 1
 
 
@@ -272,3 +280,35 @@ def test_windows_reports_real_monitors() -> None:
     for monitor in monitors:
         assert left <= monitor.left and monitor.left + monitor.width <= left + width
         assert top <= monitor.top and monitor.top + monitor.height <= top + height
+
+
+# --- display cache (macOS and Linux) -------------------------------------------------
+
+
+def test_displays_are_cached_briefly_off_windows(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    calls = []
+    monkeypatch.setattr(
+        screen_utils,
+        "_x11_displays",
+        lambda: calls.append(1) or [screen_utils._Display("A", "A", 0, 0, 800, 600, True)],
+    )
+    now = [100.0]
+    monkeypatch.setattr(screen_utils.time, "monotonic", lambda: now[0])
+
+    screen_utils.list_monitors()
+    screen_utils.get_virtual_bounds()
+    screen_utils.get_monitor_for_point(5, 5)
+    assert len(calls) == 1
+
+    now[0] += screen_utils.DISPLAY_CACHE_SECONDS + 0.01
+    screen_utils.list_monitors()
+    assert len(calls) == 2
+
+
+def test_cached_monitors_still_use_the_requested_suffix(monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(screen_utils, "_x11_displays", lambda: [screen_utils._Display("A", "A", 0, 0, 800, 600, True)])
+
+    assert screen_utils.list_monitors("Primary")[0].label == "A / Primary"
+    assert screen_utils.list_monitors("Birincil")[0].label == "A / Birincil"

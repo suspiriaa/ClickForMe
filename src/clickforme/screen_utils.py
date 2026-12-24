@@ -14,6 +14,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import sys
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
@@ -28,6 +29,7 @@ SM_CXVIRTUALSCREEN = 78
 SM_CYVIRTUALSCREEN = 79
 MAX_QUARTZ_DISPLAYS = 32
 DEFAULT_SCREEN_SIZE = (1920, 1080)
+DISPLAY_CACHE_SECONDS = 1.0
 
 # Providers that already logged a failure; list_monitors runs on every click.
 _warned: set[str] = set()
@@ -61,6 +63,12 @@ class _Display:
     width: int
     height: int
     is_primary: bool
+
+
+# Last detection off Windows as (monotonic time, displays). Recording calls
+# list_monitors and get_virtual_bounds for every click; on Linux each detection
+# opens an X connection, so results are reused for DISPLAY_CACHE_SECONDS.
+_display_cache: tuple[float, tuple[_Display, ...]] | None = None
 
 
 def enable_dpi_awareness() -> None:
@@ -105,7 +113,7 @@ def list_monitors(primary_suffix: str = "Primary") -> list[MonitorInfo]:
     if sys.platform == "win32":
         monitors = _windows_monitors(primary_suffix)
     else:
-        monitors = _to_monitor_info(_detect_displays(), primary_suffix)
+        monitors = _to_monitor_info(list(_cached_displays()), primary_suffix)
     monitors.sort(key=lambda monitor: (monitor.left, monitor.top))
     return monitors
 
@@ -181,6 +189,17 @@ def _windows_monitors(primary_suffix: str) -> list[MonitorInfo]:
 # --- macOS and Linux ---------------------------------------------------------------
 
 
+def _cached_displays() -> tuple[_Display, ...]:
+    global _display_cache
+    now = time.monotonic()
+    cached = _display_cache
+    if cached is not None and now - cached[0] < DISPLAY_CACHE_SECONDS:
+        return cached[1]
+    displays = tuple(_detect_displays())
+    _display_cache = (now, displays)
+    return displays
+
+
 def _detect_displays() -> list[_Display]:
     providers: list[Callable[[], list[_Display]]] = (
         [_quartz_displays] if sys.platform == "darwin" else [_x11_displays]
@@ -218,6 +237,8 @@ def _to_monitor_info(displays: list[_Display], primary_suffix: str) -> list[Moni
 
 
 def _quartz_displays() -> list[_Display]:
+    # CGDirectDisplayIDs are usually stable per physical display but can change
+    # after a reconnect; playback then falls back to virtual-desktop ratios.
     import Quartz
 
     error, display_ids, count = Quartz.CGGetActiveDisplayList(MAX_QUARTZ_DISPLAYS, None, None)
