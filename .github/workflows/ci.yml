@@ -6,9 +6,20 @@ on:
       - main
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Check out repository
@@ -19,13 +30,19 @@ jobs:
         with:
           python-version: "3.12"
 
+      # pynput and pyautogui need an X server even to import; Tk needs its library.
+      - name: Install Linux display and Tk libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libtk8.6
+
       - name: Install project and test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e .[dev]
+          python -m pip install -e ".[dev]"
 
       - name: Run syntax check
-        shell: bash
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -42,4 +59,9 @@ jobs:
           PY
 
       - name: Run pytest
-        run: pytest -q
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest -q
+          else
+            python -m pytest -q
+          fi

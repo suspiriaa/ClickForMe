@@ -1,8 +1,9 @@
 name: Release
 
-# Pushing a v* tag builds the Windows app and attaches the portable zip to a
-# draft GitHub Release. Running it by hand (workflow_dispatch) only builds and
-# uploads the zip as a workflow artifact, as a dry run.
+# Pushing a v* tag builds ClickForMe for Windows, macOS and Linux and attaches
+# the three archives (plus .sha256 files) to one draft GitHub Release. Running it
+# by hand (workflow_dispatch) only builds and uploads them as workflow
+# artifacts, as a dry run.
 
 on:
   push:
@@ -19,8 +20,17 @@ concurrency:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # macos-latest runs on Apple silicon (arm64). ubuntu-22.04 has the oldest
+        # glibc (2.35) on hosted runners; a Linux build only runs on that glibc or newer.
+        os: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
 
     steps:
       - name: Check out repository
@@ -31,6 +41,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Linux display and Tk libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libtk8.6
+
       - name: Install project with test and build extras
         run: |
           python -m pip install --upgrade pip
@@ -38,50 +54,54 @@ jobs:
 
       - name: Check tag matches package version
         if: github.event_name == 'push'
-        shell: pwsh
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          $version = (python -c "import clickforme; print(clickforme.__version__)").Trim()
-          if ("v$version" -ne $env:TAG) {
-            Write-Host "::error::Tag $env:TAG does not match clickforme.__version__ ($version)."
+          version="$(python -c 'import clickforme; print(clickforme.__version__)')"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match clickforme.__version__ ($version)."
             exit 1
-          }
+          fi
 
+      # On Linux, pynput (imported by tests, by PyInstaller's hook and by the app)
+      # needs an X server, so these steps run under Xvfb there.
       - name: Run pytest
-        run: python -m pytest -q
-
-      - name: Build app and portable zip
-        shell: pwsh
-        run: ./scripts/build_windows.ps1 -Python python -SkipTests
-
-      # Non-blocking until it is known to work on hosted runners (the tray needs a
-      # shell notification area). Runs after zipping, so its log is not shipped.
-      - name: Smoke-test the packaged app
-        shell: pwsh
-        env:
-          CLICKFORME_PORTABLE: "1"
         run: |
-          $app = Join-Path $PWD 'dist/ClickForMe'
-          $process = Start-Process -FilePath (Join-Path $app 'ClickForMe.exe') -ArgumentList '--self-test' -PassThru
-          $null = $process.Handle  # cache the handle so ExitCode stays readable
-          if (-not $process.WaitForExit(60000)) {
-            Stop-Process -Id $process.Id -Force
-            Write-Host "::warning::Packaged self-test timed out after 60 s."
-          } elseif ($process.ExitCode -ne 0) {
-            Write-Host "::warning::Packaged self-test failed with exit code $($process.ExitCode)."
-          } else {
-            Write-Host "Packaged self-test passed."
-          }
-          Get-Content (Join-Path $app 'logs/clickforme.log') -ErrorAction SilentlyContinue
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest -q
+          else
+            python -m pytest -q
+          fi
+
+      - name: Build app and archive
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a python scripts/build_release.py --skip-tests
+          else
+            python scripts/build_release.py --skip-tests
+          fi
+
+      # Non-blocking until it is known to work on hosted runners. Runs after
+      # archiving, so its log is not shipped.
+      - name: Smoke-test the packaged app
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            smoke=(xvfb-run -a python scripts/build_release.py --smoke)
+          else
+            smoke=(python scripts/build_release.py --smoke)
+          fi
+          if ! "${smoke[@]}"; then
+            echo "::warning::Packaged self-test failed on $RUNNER_OS; see the log above."
+          fi
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: windows-build
+          name: build-${{ runner.os }}
           path: |
-            dist/ClickForMe-*-win64.zip
-            dist/ClickForMe-*-win64.zip.sha256
+            dist/ClickForMe-*.zip
+            dist/ClickForMe-*.tar.gz
+            dist/ClickForMe-*.sha256
           if-no-files-found: error
           retention-days: 14
 
@@ -97,10 +117,11 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Download build artifact
+      - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
-          name: windows-build
+          pattern: build-*
+          merge-multiple: true
           path: dist
 
       - name: Create draft release or update its assets
@@ -108,14 +129,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          EXPECTED_ARCHIVES: "3"
         run: |
           set -euo pipefail
           shopt -s nullglob
-          assets=(dist/ClickForMe-*-win64.zip dist/ClickForMe-*-win64.zip.sha256)
-          if [ "${#assets[@]}" -ne 2 ]; then
-            echo "::error::Expected a zip and its .sha256, found: ${assets[*]:-nothing}"
+          archives=(dist/ClickForMe-*.zip dist/ClickForMe-*.tar.gz)
+          if [ "${#archives[@]}" -ne "$EXPECTED_ARCHIVES" ]; then
+            echo "::error::Expected $EXPECTED_ARCHIVES archives, found: ${archives[*]:-nothing}"
             exit 1
           fi
+          assets=()
+          for archive in "${archives[@]}"; do
+            if [ ! -f "$archive.sha256" ]; then
+              echo "::error::$archive has no .sha256 file"
+              exit 1
+            fi
+            assets+=("$archive" "$archive.sha256")
+          done
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${assets[@]}" --clobber
