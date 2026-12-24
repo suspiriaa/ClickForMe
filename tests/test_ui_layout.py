@@ -357,7 +357,14 @@ def test_step_buttons_call_their_commands(built) -> None:
         buttons[f"<{key}>"].invoke()
 
     assert recorder.calls == [("move_up", None), ("move_down", None), ("duplicate_action", None)]
-    assert len(widgets.step_buttons) == 3
+    # Every editor button that changes steps is disabled while recording or playback runs.
+    assert [str(button.cget("text")) for button in widgets.step_buttons] == [
+        "<btn_update_delay>",
+        "<btn_move_up>",
+        "<btn_move_down>",
+        "<btn_duplicate_action>",
+        "<btn_delete_action>",
+    ]
 
 
 def test_presets_card_goes_under_the_details_card_and_info_moves_down(tk_root) -> None:

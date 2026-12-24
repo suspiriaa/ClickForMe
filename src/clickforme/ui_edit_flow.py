@@ -25,6 +25,8 @@ class ActionEditor:
         self.ctx.view.show_selection(self.ctx.session.actions[index])
 
     def update_delay(self) -> None:
+        if self.ctx.session.busy:  # The button is disabled meanwhile; this covers other callers.
+            return
         selected_index = self.ctx.view.selected_index()
         if selected_index is None:
             self.ctx.error("select_first_update")
@@ -39,6 +41,8 @@ class ActionEditor:
         self.ctx.status(self.ctx.translate("delay_updated", index=selected_index + 1))
 
     def delete(self) -> None:
+        if self.ctx.session.busy:
+            return
         selected_index = self.ctx.view.selected_index()
         if selected_index is None:
             self.ctx.error("select_first_delete")

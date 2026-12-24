@@ -1504,3 +1504,43 @@ def test_table_shortcuts_do_not_swallow_keys_while_recording(app) -> None:
     pump(app)
 
     assert ("press", "d") in app.capture.recorder.key_events
+
+
+def editor_button(app, key: str) -> ttk.Button:
+    return next(
+        widget
+        for widget in iter_widgets(app.root)
+        if isinstance(widget, ttk.Button) and str(widget.cget("text")) == tr(key)
+    )
+
+
+def test_delay_update_and_delete_are_also_disabled_during_playback(app) -> None:
+    load_three_steps(app)
+    select_row(app, 1)
+    app.ui_vars.selected_delay.set("9")
+    app.toggle_playback()
+    pump(app)
+
+    assert editor_button(app, "btn_update_delay").instate(["disabled"])
+    assert editor_button(app, "btn_delete_action").instate(["disabled"])
+    app.editor.update_delay()
+    app.editor.delete()
+    assert delays(app) == [0.1, 0.2, 0.3]
+
+    app.toggle_playback()
+    pump(app)
+    assert not editor_button(app, "btn_update_delay").instate(["disabled"])
+    assert not editor_button(app, "btn_delete_action").instate(["disabled"])
+
+
+def test_delete_is_refused_while_recording(app) -> None:
+    load_three_steps(app)
+    select_row(app, 1)
+    app.start_recording()  # empties the list; a recorded step arrives next
+    app.capture.handle_recorded_action(make_action(0.4))
+    app.poll_queues()
+    select_row(app, 0)
+
+    app.editor.delete()
+
+    assert len(app.session.actions) == 1
