@@ -49,11 +49,23 @@ class MainWindowView:
         """Run ``callback`` on the Tk event loop; safe to call from listener threads."""
         self.root.after(0, lambda: callback(*args))
 
-    def build(self, monitor_text: str, *, portable: bool = False) -> None:
-        """(Re)build every widget, e.g. after a language change. Unapplied detail edits survive."""
+    def build(
+        self,
+        monitor_text: str,
+        *,
+        portable: bool = False,
+        tray_supported: bool = False,
+        drop_available: bool = False,
+    ) -> None:
+        """(Re)build the main window's widgets, e.g. after a language change.
+
+        Unapplied detail edits survive. Other top-level windows (the quick tour)
+        are left open; they refresh their own texts.
+        """
         notes = self.read_notes()
         for child in self.root.winfo_children():
-            child.destroy()
+            if not isinstance(child, tk.Toplevel):
+                child.destroy()
         self.root.title(self.translate("app_title"))
         context = LayoutContext(
             translate=self.translate,
@@ -63,6 +75,8 @@ class MainWindowView:
             header_logo=self.header_logo_image,
             monitor_text=monitor_text,
             portable=portable,
+            tray_supported=tray_supported,
+            drop_available=drop_available,
         )
         self.widgets = build_main_window(self.root, context)
         self._set_notes(notes)
@@ -99,6 +113,10 @@ class MainWindowView:
     def _refresh_window_title(self) -> None:
         state_text = self.translate(MODE_STYLES[self.mode].window_state_key)
         self.root.title(window_title(self.translate("app_title"), state_text, self.recording_title))
+
+    def disable_tray_option(self) -> None:
+        """Grey out "minimize to tray" after the tray icon turned out to be unavailable."""
+        configure_widget(self.widgets.tray_checkbox, state="disabled")
 
     def show_record_status(self, text: str) -> None:
         configure_widget(self.widgets.record_status_value, text=text)

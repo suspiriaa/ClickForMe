@@ -75,6 +75,7 @@ def test_settings_from_ui_updates_ui_fields_and_keeps_the_rest() -> None:
         human_enabled=False,
         loop_enabled=False,
         random_offset_text="7,5",
+        minimize_to_tray=False,
         window_geometry=None,
     )
 
@@ -84,7 +85,7 @@ def test_settings_from_ui_updates_ui_fields_and_keeps_the_rest() -> None:
         random_offset=7.5,
         loop_enabled=False,
         window_geometry="900x700+1+2",
-        minimize_to_tray=True,
+        minimize_to_tray=False,
         onboarding_completed=True,
     )
 
@@ -98,6 +99,7 @@ def test_settings_from_ui_keeps_last_valid_offset_and_takes_new_geometry() -> No
         human_enabled=True,
         loop_enabled=True,
         random_offset_text="abc",
+        minimize_to_tray=False,
         window_geometry="1000x700+5+5",
     )
 

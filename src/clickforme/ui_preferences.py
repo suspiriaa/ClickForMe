@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import tkinter as tk
 from collections.abc import Callable
+from dataclasses import replace
 
 from .i18n import LANGUAGE_OPTIONS
 from .settings import AppSettings
@@ -21,9 +22,11 @@ SETTINGS_SAVE_DELAY_MS = 500
 class SettingsPersistence:
     """Copies ``AppSettings`` into the window and saves changes back, debounced.
 
-    Only the fields the window edits are changed; tray and onboarding flags are
-    carried through untouched. ``save`` may raise ``OSError``: while the app runs
-    the error goes to ``on_error``, on close it is logged.
+    Fields the window edits are read from its variables on every save. Anything
+    else (such as ``onboarding_completed``) must be changed through
+    :meth:`update`, or the next save would write the start-up value back.
+    ``save`` may raise ``OSError``: while the app runs the error goes to
+    ``on_error``, on close it is logged.
     """
 
     def __init__(
@@ -51,11 +54,23 @@ class SettingsPersistence:
         variables.human.set(self.settings.human_enabled)
         variables.loop.set(self.settings.loop_enabled)
         variables.random_offset.set(format_random_offset(self.settings.random_offset))
+        variables.minimize_to_tray.set(self.settings.minimize_to_tray)
 
     def watch(self) -> None:
-        """Save whenever a playback option changes. Call after ``apply_to_ui``."""
-        for variable in (self.variables.human, self.variables.loop, self.variables.random_offset):
+        """Save whenever an option in the window changes. Call after ``apply_to_ui``."""
+        variables = self.variables
+        for variable in (variables.human, variables.loop, variables.random_offset, variables.minimize_to_tray):
             variable.trace_add("write", lambda *_args: self.schedule_save())
+
+    def update(self, **changes: object) -> None:
+        """Change settings the window does not show (e.g. ``onboarding_completed``) and save now.
+
+        The change is kept for every later save even if this write fails.
+        Raises ``TypeError`` for a field ``AppSettings`` does not have.
+        """
+        self.settings = replace(self.settings, **changes)
+        self.cancel()
+        self.save_now()
 
     def schedule_save(self) -> None:
         self.cancel()
@@ -94,6 +109,7 @@ class SettingsPersistence:
             human_enabled=variables.human.get(),
             loop_enabled=variables.loop.get(),
             random_offset_text=variables.random_offset.get(),
+            minimize_to_tray=variables.minimize_to_tray.get(),
             window_geometry=window_geometry,
         )
         self._save(updated)
