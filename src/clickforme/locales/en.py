@@ -57,7 +57,7 @@ STRINGS: dict[str, str] = {
     "btn_repo": "GitHub Page",
     "btn_patreon": "Patreon",
     "btn_support": "Buy Me a Coffee",
-    "link_missing": "The link is not set yet. You can fill the URL constants in app.py.",
+    "link_missing": "This link is not available yet.",
     "monitor_primary": "Primary",
     "monitor_unknown": "Unknown",
     "monitor_all": "{count} monitors detected",
