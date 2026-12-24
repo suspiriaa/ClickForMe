@@ -87,8 +87,6 @@ be writable.
 A missing, unreadable or invalid settings file never stops the app: it falls
 back to defaults and logs a warning.
 
-> The UI does not read or write settings yet; that wiring is planned next.
-
 ## Cut a release
 
 1. Set the version in `src/clickforme/__init__.py` (`__version__`). It is the

@@ -108,3 +108,9 @@ def test_every_transition_key_has_an_english_translation() -> None:
         assert transition.status_key in english
         if transition.record_status_key is not None:
             assert transition.record_status_key in english
+
+
+def test_window_title_includes_recording_title_when_given() -> None:
+    assert window_title("Click For Me", "Ready", "Morning route") == "Click For Me - Morning route - Ready"
+    assert window_title("Click For Me", "Ready", None) == "Click For Me - Ready"
+    assert window_title("Click For Me", "Ready", "") == "Click For Me - Ready"

@@ -15,13 +15,14 @@ from typing import NamedTuple
 from .i18n import LANGUAGE_OPTIONS
 from .resources import BUY_ME_A_COFFEE_URL, HERO_BADGE_BG, HERO_BG, PATREON_URL, REPOSITORY_URL
 from .ui_actions import FILE_ACTION_SPECS, HOTKEY_HINTS, PRIMARY_ACTION_SPECS, pack_options
+from .ui_details_panel import build_details_card
+from .ui_settings import DEFAULT_LANGUAGE_OPTION, format_random_offset
 from .ui_state import human_status_key
 from .ui_theme import APP_BG, CARD_BG, HERO_SUBTEXT, HERO_TEXT, MUTED, SOFT_BG, TEXT, font
 from .ui_tree import TREE_COLUMNS
 
 Translate = Callable[..., str]
 
-DEFAULT_LANGUAGE_OPTION = "TR"
 DEFAULT_RANDOM_OFFSET = 2.0
 STATUS_WRAP = 900
 MOUSEWHEEL_STEP = 120
@@ -32,12 +33,14 @@ class UIVariables:
     status: tk.StringVar
     summary: tk.StringVar
     mode: tk.StringVar
-    random_offset: tk.DoubleVar
+    random_offset: tk.StringVar
     loop: tk.BooleanVar
     human: tk.BooleanVar
     selected_delay: tk.StringVar
     language: tk.StringVar
     last_input: tk.StringVar
+    meta_title: tk.StringVar
+    meta_tags: tk.StringVar
 
 
 def create_ui_variables(root: tk.Misc, translate: Translate) -> UIVariables:
@@ -45,12 +48,14 @@ def create_ui_variables(root: tk.Misc, translate: Translate) -> UIVariables:
         status=tk.StringVar(master=root, value=translate("status_ready")),
         summary=tk.StringVar(master=root, value=translate("summary_empty")),
         mode=tk.StringVar(master=root, value=translate("mode_ready")),
-        random_offset=tk.DoubleVar(master=root, value=DEFAULT_RANDOM_OFFSET),
+        random_offset=tk.StringVar(master=root, value=format_random_offset(DEFAULT_RANDOM_OFFSET)),
         loop=tk.BooleanVar(master=root, value=True),
         human=tk.BooleanVar(master=root, value=True),
         selected_delay=tk.StringVar(master=root, value=""),
         language=tk.StringVar(master=root, value=DEFAULT_LANGUAGE_OPTION),
         last_input=tk.StringVar(master=root, value=translate("stat_input_idle")),
+        meta_title=tk.StringVar(master=root, value=""),
+        meta_tags=tk.StringVar(master=root, value=""),
     )
 
 
@@ -62,6 +67,7 @@ class UICallbacks:
     update_delay: Callable[[], None]
     delete_action: Callable[[], None]
     open_link: Callable[[str], None]
+    apply_metadata: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -76,6 +82,8 @@ class UIWidgets:
     monitor_value: ttk.Label | None = None
     human_status_value: ttk.Label | None = None
     input_status_value: ttk.Label | None = None
+    meta_notes: tk.Text | None = None
+    meta_timestamps: ttk.Label | None = None
 
 
 @dataclass(frozen=True)
@@ -86,6 +94,7 @@ class LayoutContext:
     on_human_toggle: Callable[[], None]
     header_logo: tk.PhotoImage | None
     monitor_text: str
+    portable: bool = False
 
 
 def configure_widget(widget: tk.Misc | None, **options: object) -> None:
@@ -102,6 +111,13 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
     content = _build_content_frame(main)
     tree = _build_action_table(content, ctx)
     selection_label = _build_editor(content, ctx)
+    details = build_details_card(
+        content,
+        ctx.translate,
+        title_var=ctx.variables.meta_title,
+        tags_var=ctx.variables.meta_tags,
+        on_apply=ctx.callbacks.apply_metadata,
+    )
     _build_info_panel(content, ctx)
     record_label, monitor_label, human_label, input_label = stat_labels
     return UIWidgets(
@@ -113,6 +129,8 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
         monitor_value=monitor_label,
         human_status_value=human_label,
         input_status_value=input_label,
+        meta_notes=details.notes,
+        meta_timestamps=details.timestamps,
     )
 
 
@@ -186,11 +204,21 @@ def _build_hero_controls(hero: ttk.Frame, ctx: LayoutContext) -> ttk.Label:
         lang_wrap,
         state="readonly",
         width=10,
+        height=len(LANGUAGE_OPTIONS),
         values=tuple(LANGUAGE_OPTIONS.keys()),
         textvariable=ctx.variables.language,
     )
     language_combo.pack(side="left")
     language_combo.bind("<<ComboboxSelected>>", ctx.callbacks.change_language)
+    if ctx.portable:
+        ttk.Label(
+            hero_right,
+            text=ctx.translate("portable_mode_badge"),
+            background=HERO_BADGE_BG,
+            foreground=HERO_SUBTEXT,
+            font=font(9, bold=True),
+            padding=(10, 4),
+        ).pack(anchor="e", pady=(8, 0))
     return mode_label
 
 
@@ -278,14 +306,13 @@ def _build_content_frame(parent: ttk.Frame) -> ttk.Frame:
     content.grid(row=3, column=0, sticky="nsew", pady=(16, 0))
     content.columnconfigure(0, weight=3)
     content.columnconfigure(1, weight=2)
-    content.rowconfigure(0, weight=3)
-    content.rowconfigure(1, weight=2)
+    content.rowconfigure(1, weight=1)
     return content
 
 
 def _build_action_table(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Treeview:
     table_wrap = ttk.Frame(parent, style="Card.TFrame", padding=14)
-    table_wrap.grid(row=0, column=0, sticky="nsew", padx=(0, 12))
+    table_wrap.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=(0, 12))
     table_wrap.columnconfigure(0, weight=1)
     table_wrap.rowconfigure(2, weight=1)
     ttk.Label(table_wrap, text=ctx.translate("table_title"), style="Section.TLabel").pack(anchor="w")
@@ -354,7 +381,7 @@ def support_links(translate: Translate) -> list[SupportLink]:
 
 def _build_info_panel(parent: ttk.Frame, ctx: LayoutContext) -> None:
     info_panel = ttk.Frame(parent, style="Card.TFrame", padding=14)
-    info_panel.grid(row=1, column=0, columnspan=2, sticky="nsew", pady=(14, 0))
+    info_panel.grid(row=2, column=0, columnspan=2, sticky="nsew", pady=(14, 0))
     info_panel.columnconfigure(0, weight=1)
 
     tips = ttk.LabelFrame(info_panel, text=ctx.translate("tips_title"), padding=10)

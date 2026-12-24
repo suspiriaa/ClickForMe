@@ -68,7 +68,9 @@ def status_color(error: bool) -> str:
     return STATUS_ERROR if error else STATUS_OK
 
 
-def window_title(app_title: str, state_text: str) -> str:
+def window_title(app_title: str, state_text: str, recording_title: str | None = None) -> str:
+    if recording_title:
+        return f"{app_title} - {recording_title} - {state_text}"
     return f"{app_title} - {state_text}"
 
 

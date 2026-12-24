@@ -8,10 +8,12 @@ import pytest
 from clickforme import ui_layout
 from clickforme.i18n import LANGUAGE_OPTIONS
 from clickforme.ui_actions import FILE_ACTION_SPECS, PRIMARY_ACTION_SPECS
+from clickforme.ui_metadata import TITLE_INPUT_LIMIT
 from clickforme.ui_layout import (
     LayoutContext,
     SupportLink,
     UICallbacks,
+    UIWidgets,
     build_main_window,
     configure_widget,
     create_ui_variables,
@@ -47,6 +49,7 @@ class RecordingCallbacks:
             update_delay=lambda: self.calls.append(("update_delay", None)),
             delete_action=lambda: self.calls.append(("delete_action", None)),
             open_link=lambda url: self.calls.append(("open_link", url)),
+            apply_metadata=lambda: self.calls.append(("apply_metadata", None)),
         )
 
 
@@ -90,7 +93,9 @@ def test_create_ui_variables_uses_translated_defaults(tk_root) -> None:
     assert variables.mode.get() == "<mode_ready>"
     assert variables.last_input.get() == "<stat_input_idle>"
     assert variables.language.get() == "TR"
-    assert variables.random_offset.get() == 2.0
+    assert variables.random_offset.get() == "2.0"
+    assert variables.meta_title.get() == ""
+    assert variables.meta_tags.get() == ""
     assert variables.loop.get() is True
     assert variables.human.get() is True
     assert variables.selected_delay.get() == ""
@@ -190,3 +195,74 @@ def test_support_links_skip_unconfigured_urls(monkeypatch: pytest.MonkeyPatch) -
         SupportLink("<btn_repo>", "https://repo", (0, 8)),
         SupportLink("<btn_support>", "https://coffee", None),
     ]
+
+
+def build_with(root: tk.Tk, *, portable: bool) -> tuple[UIWidgets, RecordingCallbacks]:
+    recorder = RecordingCallbacks()
+    context = LayoutContext(
+        translate=echo_translate,
+        variables=create_ui_variables(root, echo_translate),
+        callbacks=recorder.as_ui_callbacks(),
+        on_human_toggle=lambda: None,
+        header_logo=None,
+        monitor_text="",
+        portable=portable,
+    )
+    return build_main_window(root, context), recorder
+
+
+def label_texts(root: tk.Misc) -> list[str]:
+    return [str(widget.cget("text")) for widget in iter_widgets(root) if isinstance(widget, ttk.Label)]
+
+
+def test_details_card_has_translated_labels(built) -> None:
+    root, _widgets, _variables, _recorder, _toggles = built
+    texts = label_texts(root)
+
+    for key in ("meta_section_title", "meta_title_label", "meta_notes_label", "meta_tags_label"):
+        assert f"<{key}>" in texts
+
+
+def test_apply_details_button_calls_callback(built) -> None:
+    root, _widgets, _variables, recorder, _toggles = built
+
+    button_texts(root)["<btn_apply_meta>"].invoke()
+
+    assert recorder.calls == [("apply_metadata", None)]
+
+
+def test_title_entry_refuses_text_past_the_file_format_limit(built) -> None:
+    root, _widgets, variables, _recorder, _toggles = built
+    title_entry = next(
+        widget
+        for widget in iter_widgets(root)
+        if isinstance(widget, ttk.Entry) and str(widget.cget("textvariable")) == str(variables.meta_title)
+    )
+
+    title_entry.insert(0, "x" * (TITLE_INPUT_LIMIT + 1))
+    assert variables.meta_title.get() == ""
+
+    title_entry.insert(0, "x" * TITLE_INPUT_LIMIT)
+    assert variables.meta_title.get() == "x" * TITLE_INPUT_LIMIT
+
+
+def test_notes_box_is_editable_text(built) -> None:
+    _root, widgets, _variables, _recorder, _toggles = built
+
+    widgets.meta_notes.insert("1.0", "line 1\nline 2")
+
+    assert widgets.meta_notes.get("1.0", "end-1c") == "line 1\nline 2"
+
+
+@pytest.mark.parametrize("portable", [False, True])
+def test_portable_badge_only_in_portable_mode(tk_root, portable: bool) -> None:
+    build_with(tk_root, portable=portable)
+
+    assert ("<portable_mode_badge>" in label_texts(tk_root)) is portable
+
+
+def test_language_list_shows_every_language_without_scrolling(built) -> None:
+    root, _widgets, _variables, _recorder, _toggles = built
+    combo = next(widget for widget in iter_widgets(root) if isinstance(widget, ttk.Combobox))
+
+    assert int(combo.cget("height")) == len(LANGUAGE_OPTIONS)

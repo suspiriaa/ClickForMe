@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import json
+import logging
 import tkinter as tk
 from pathlib import Path
+from tkinter import ttk
 
 import pytest
 
-from clickforme import ui, ui_view
-from clickforme.models import MonitorInfo, RecordedAction
+from clickforme import ui, ui_preferences, ui_view
+from clickforme.models import MonitorInfo, RecordedAction, RecordingMetadata
+from clickforme.serializer import save_recording
+from clickforme.settings import AppSettings
+from clickforme.ui_metadata import format_timestamps
 from clickforme.ui_actions import HOTKEY_BINDINGS
 from clickforme.ui_text import translate
 from clickforme.ui_theme import STATUS_ERROR, STATUS_OK
@@ -90,6 +96,23 @@ class FakeRecorder:
         self.key_events.append(("release", key_name))
 
 
+class FakeSettingsStore:
+    """Stands in for settings.load_settings/save_settings so tests never touch the real settings file."""
+
+    def __init__(self) -> None:
+        self.initial = AppSettings()
+        self.saved: list[AppSettings] = []
+        self.error: OSError | None = None
+
+    def load(self) -> AppSettings:
+        return self.initial
+
+    def save(self, settings: AppSettings) -> None:
+        if self.error is not None:
+            raise self.error
+        self.saved.append(settings)
+
+
 class FakeKeyEvent:
     def __init__(self, keysym: str, char: str = "") -> None:
         self.keysym = keysym
@@ -122,28 +145,59 @@ def dialogs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
 
 
 @pytest.fixture
-def app(monkeypatch: pytest.MonkeyPatch, capsys, dialogs):
+def settings_store() -> FakeSettingsStore:
+    return FakeSettingsStore()
+
+
+@pytest.fixture
+def make_app(monkeypatch: pytest.MonkeyPatch, capsys, dialogs, settings_store: FakeSettingsStore, tmp_path: Path):
     FakeHotKeys.instances.clear()
     monkeypatch.setattr(ui, "Player", FakePlayer)
     monkeypatch.setattr(ui, "Recorder", FakeRecorder)
     monkeypatch.setattr(ui.keyboard, "GlobalHotKeys", FakeHotKeys)
     monkeypatch.setattr(ui, "detect_screen_size", lambda: (1920, 1080))
+    monkeypatch.setattr(ui, "detect_virtual_bounds", lambda: (0, 0, 3840, 1080))
     monkeypatch.setattr(ui, "detect_monitors", lambda primary_suffix: list(MONITORS))
+    monkeypatch.setattr(ui, "load_settings", settings_store.load)
+    monkeypatch.setattr(ui, "save_settings", settings_store.save)
+    monkeypatch.setattr(ui_preferences, "SETTINGS_SAVE_DELAY_MS", 0)
+    # Safety net: anything that still reaches the real settings module writes under tmp_path.
+    monkeypatch.setenv("APPDATA", str(tmp_path / "appdata"))
+    monkeypatch.delenv("CLICKFORME_PORTABLE", raising=False)
     monkeypatch.setattr(ui.pyautogui, "FAILSAFE", ui.pyautogui.FAILSAFE)
     monkeypatch.setattr(ui.pyautogui, "PAUSE", ui.pyautogui.PAUSE)
-    # pytest's fd-level capture intermittently breaks Tcl interpreter start-up on Windows.
-    try:
-        with capsys.disabled():
-            application = ui.ClickForMeApp()
-    except tk.TclError as exc:
-        pytest.skip(f"Tk display unavailable: {exc}")
-    application.root.withdraw()
-    application.root.update()
-    yield application
-    try:
-        application.on_close()
-    except tk.TclError:
-        pass  # The test already closed the window.
+    created: list[ui.ClickForMeApp] = []
+
+    def factory(*, portable: bool = False) -> ui.ClickForMeApp:
+        monkeypatch.setattr(ui, "is_portable_mode", lambda: portable)
+        # pytest's fd-level capture intermittently breaks Tcl interpreter start-up on Windows.
+        try:
+            with capsys.disabled():
+                application = ui.ClickForMeApp()
+        except tk.TclError as exc:
+            pytest.skip(f"Tk display unavailable: {exc}")
+        application.root.withdraw()
+        application.root.update()
+        created.append(application)
+        return application
+
+    yield factory
+    for application in created:
+        try:
+            application.on_close()
+        except tk.TclError:
+            pass  # The test already closed the window.
+
+
+@pytest.fixture
+def app(make_app):
+    return make_app()
+
+
+def iter_widgets(widget: tk.Misc):
+    for child in widget.winfo_children():
+        yield child
+        yield from iter_widgets(child)
 
 
 def pump(app: ui.ClickForMeApp) -> None:
@@ -271,9 +325,8 @@ def test_loaded_actions_fill_table_and_summary(app) -> None:
         ("1", tr("mouse_button_left"), "Display 1", "100, 200", "0.50"),
         ("2", tr("mouse_button_left"), "Display 2", "100, 200", "0.25"),
     ]
-    assert app.ui_vars.summary.get() == tr(
-        "summary_with_actions", count=2, width=2560, height=1440, delay=0.75, monitors="Display 1, Display 2"
-    )
+    summary = tr("summary_with_actions", count=2, width=2560, height=1440, delay=0.75, monitors="Display 1, Display 2")
+    assert app.ui_vars.summary.get() == f"{tr('meta_untitled')} — {summary}"
 
 
 def test_selecting_editing_and_deleting_an_action(app) -> None:
@@ -333,7 +386,7 @@ def test_playback_pause_resume_and_stop(app) -> None:
     app.toggle_pause_playback()
     pump(app)
     assert app.ui_vars.mode.get() == tr("mode_paused")
-    assert app.root.title() == f"{tr('app_title')} - {tr('window_state_paused')}"
+    assert app.root.title() == f"{tr('app_title')} - {tr('meta_untitled')} - {tr('window_state_paused')}"
 
     app.toggle_pause_playback()
     pump(app)
@@ -430,7 +483,7 @@ def test_change_language_rebuilds_window_in_new_language(app) -> None:
 
     assert app.language == "en"
     assert app.ui_vars.status.get() == tr("status_ready", "en")
-    assert app.root.title() == f"{tr('app_title', 'en')} - {tr('window_state_ready', 'en')}"
+    assert app.root.title() == f"{tr('app_title', 'en')} - {tr('meta_untitled', 'en')} - {tr('window_state_ready', 'en')}"
     assert app.recorder.primary_suffix == tr("monitor_primary", "en")
     assert app.player.primary_suffix == tr("monitor_primary", "en")
     assert len(tree_rows(app)) == 1
@@ -539,3 +592,278 @@ def test_on_close_stops_listeners_and_destroys_window(app) -> None:
     assert hotkeys.stopped is True
     with pytest.raises(tk.TclError):
         app.root.winfo_exists()
+
+
+# --- Recording details (metadata) ---------------------------------------------------------
+
+DETAILS = RecordingMetadata(
+    title="Morning route",
+    notes="Opens mail.\nThen the calendar.",
+    tags=("work", "daily"),
+    created_at="2026-12-01T08:00:00Z",
+    updated_at="2026-12-02T09:30:00Z",
+)
+
+
+def write_recording(path: Path, metadata: RecordingMetadata) -> None:
+    save_recording(path, [make_action(0.5), make_action(1.0)], language="en", record_screen_size=(1920, 1080), metadata=metadata)
+    # save_recording stamps the current time; put the original timestamps back to tell old from new.
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["metadata"]["created_at"] = metadata.created_at
+    payload["metadata"]["updated_at"] = metadata.updated_at
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+
+def stored_metadata(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))["metadata"]
+
+
+def load_via_dialog(app, monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
+    monkeypatch.setattr(ui, "ask_load_recording_path", lambda _translate: str(path))
+    app.load_actions_from_file()
+    pump(app)
+
+
+def save_via_dialog(app, monkeypatch: pytest.MonkeyPatch, path: Path) -> None:
+    monkeypatch.setattr(ui, "ask_save_recording_path", lambda _translate: str(path))
+    app.save_actions_to_file()
+    pump(app)
+
+
+def fill_details_form(app, *, title: str, notes: str, tags: str) -> None:
+    app.ui_vars.meta_title.set(title)
+    app.view._set_notes(notes)
+    app.ui_vars.meta_tags.set(tags)
+
+
+def test_saving_a_loaded_recording_keeps_its_details(app, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Regression: opening a recording and saving it again used to drop title, notes and tags."""
+    original = tmp_path / "route.cfm.json"
+    copy = tmp_path / "route-copy.cfm.json"
+    write_recording(original, DETAILS)
+
+    load_via_dialog(app, monkeypatch, original)
+    save_via_dialog(app, monkeypatch, original)  # Save
+    save_via_dialog(app, monkeypatch, copy)  # Save As keeps the same details
+
+    for path in (original, copy):
+        saved = stored_metadata(path)
+        assert (saved["title"], saved["notes"], saved["tags"]) == (DETAILS.title, DETAILS.notes, list(DETAILS.tags))
+        assert saved["created_at"] == DETAILS.created_at
+        assert saved["updated_at"] != DETAILS.updated_at
+    assert app.recording_metadata.updated_at == stored_metadata(copy)["updated_at"]
+    assert app.ui_vars.status.get() == tr("save_success")
+
+
+def test_loading_fills_the_details_form(app, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path = tmp_path / "route.cfm.json"
+    write_recording(path, DETAILS)
+
+    load_via_dialog(app, monkeypatch, path)
+
+    assert app.ui_vars.meta_title.get() == DETAILS.title
+    assert app.ui_vars.meta_tags.get() == "work, daily"
+    assert app.view.read_notes() == DETAILS.notes
+    assert app.view.widgets.meta_timestamps.cget("text") == format_timestamps(DETAILS, app.tr)
+    assert app.root.title() == f"{tr('app_title')} - {DETAILS.title} - {tr('window_state_ready')}"
+    assert app.ui_vars.summary.get().startswith(f"{DETAILS.title} — ")
+
+
+def test_apply_details_updates_state_title_and_summary(app) -> None:
+    app.apply_loaded_actions([make_action(0.5)])
+    fill_details_form(app, title="  Evening run ", notes="note", tags="Game, game, farm")
+
+    app.apply_metadata()
+    pump(app)
+
+    assert app.recording_metadata == RecordingMetadata(title="Evening run", notes="note", tags=("game", "farm"))
+    assert app.ui_vars.meta_tags.get() == "game, farm"
+    assert app.ui_vars.status.get() == tr("meta_applied")
+    assert app.root.title() == f"{tr('app_title')} - Evening run - {tr('window_state_ready')}"
+    assert app.ui_vars.summary.get().startswith("Evening run — ")
+
+
+def test_apply_details_rejects_invalid_values(app) -> None:
+    fill_details_form(app, title="bad\ttitle", notes="", tags="")
+
+    app.apply_metadata()
+    pump(app)
+
+    assert app.recording_metadata == RecordingMetadata()
+    assert app.ui_vars.status.get().startswith(tr("meta_invalid", error="").rstrip())
+    assert str(app.view.widgets.status_label.cget("foreground")) == STATUS_ERROR
+
+
+def test_save_uses_unapplied_details(app, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    path = tmp_path / "new.cfm.json"
+    app.apply_loaded_actions([make_action(0.5)])
+    fill_details_form(app, title="Typed only", notes="not applied", tags="x")
+
+    save_via_dialog(app, monkeypatch, path)
+
+    saved = stored_metadata(path)
+    assert (saved["title"], saved["notes"], saved["tags"]) == ("Typed only", "not applied", ["x"])
+    assert saved["created_at"] and saved["created_at"] == saved["updated_at"]
+    assert app.recording_metadata.title == "Typed only"
+
+
+def test_save_with_invalid_details_does_not_ask_for_a_path(app, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[bool] = []
+    monkeypatch.setattr(ui, "ask_save_recording_path", lambda _translate: asked.append(True) or "")
+    app.apply_loaded_actions([make_action(0.5)])
+    fill_details_form(app, title="x" * 121, notes="", tags="")
+
+    app.save_actions_to_file()
+    pump(app)
+
+    assert asked == []
+    assert str(app.view.widgets.status_label.cget("foreground")) == STATUS_ERROR
+
+
+def test_save_error_shows_the_hint_from_the_serializer(app, dialogs, monkeypatch: pytest.MonkeyPatch) -> None:
+    error = PermissionError("Recording file is not writable")
+    error.add_note("The file may be open in another program.")
+
+    def failing_save(*_args, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(ui, "save_actions", failing_save)
+    monkeypatch.setattr(ui, "ask_save_recording_path", lambda _translate: "C:/locked.cfm.json")
+    app.apply_loaded_actions([make_action(0.5)])
+
+    app.save_actions_to_file()
+    pump(app)
+
+    expected = "Recording file is not writable\nThe file may be open in another program."
+    assert app.ui_vars.status.get() == expected
+    assert dialogs == [(tr("save_title"), expected)]
+
+
+@pytest.mark.parametrize("reset", ["clear_actions", "start_recording"])
+def test_clearing_or_recording_again_resets_details(app, reset: str) -> None:
+    app.apply_loaded_actions([make_action(0.5)])
+    fill_details_form(app, title="Old", notes="old", tags="old")
+    app.apply_metadata()
+
+    getattr(app, reset)()
+    pump(app)
+
+    assert app.recording_metadata == RecordingMetadata()
+    assert app.view.read_metadata_form() == ("", "", "")
+
+
+def test_language_change_keeps_unapplied_details(app) -> None:
+    fill_details_form(app, title="Draft", notes="draft notes", tags="draft")
+
+    app.ui_vars.language.set("EN")
+    app.change_language()
+    pump(app)
+
+    assert app.view.read_metadata_form() == ("Draft", "draft notes", "draft")
+
+
+# --- Settings ------------------------------------------------------------------------------
+
+
+def test_saved_settings_are_applied_at_startup(make_app, settings_store: FakeSettingsStore) -> None:
+    settings_store.initial = AppSettings(
+        language="en", human_enabled=False, random_offset=7.5, loop_enabled=False, window_geometry="1000x700+10+20"
+    )
+
+    app = make_app()
+
+    assert app.language == "en"
+    assert app.ui_vars.language.get() == "EN"
+    assert app.ui_vars.human.get() is False
+    assert app.ui_vars.loop.get() is False
+    assert app.ui_vars.random_offset.get() == "7.5"
+    assert app.ui_vars.status.get() == tr("status_ready", "en")
+    assert app.root.geometry().startswith("1000x700")
+    assert settings_store.saved == []
+
+
+def test_option_changes_are_saved_and_keep_tray_and_onboarding(make_app, settings_store: FakeSettingsStore) -> None:
+    settings_store.initial = AppSettings(minimize_to_tray=True, onboarding_completed=True)
+    app = make_app()
+
+    app.ui_vars.loop.set(False)
+    app.ui_vars.random_offset.set("4,5")
+    pump(app)
+
+    saved = settings_store.saved[-1]
+    assert (saved.loop_enabled, saved.random_offset) == (False, 4.5)
+    assert (saved.minimize_to_tray, saved.onboarding_completed) == (True, True)
+
+
+def test_language_change_is_saved(app, settings_store: FakeSettingsStore) -> None:
+    app.ui_vars.language.set("DE")
+    app.change_language()
+    pump(app)
+
+    assert settings_store.saved[-1].language == "de"
+
+
+def test_settings_save_error_is_shown_in_status(app, settings_store: FakeSettingsStore) -> None:
+    settings_store.error = PermissionError("access denied")
+
+    app.ui_vars.human.set(False)
+    pump(app)
+
+    assert app.ui_vars.status.get() == tr("settings_save_failed", error="access denied")
+    assert str(app.view.widgets.status_label.cget("foreground")) == STATUS_ERROR
+
+
+def test_close_saves_window_geometry(app, settings_store: FakeSettingsStore) -> None:
+    app.root.deiconify()
+    app.root.geometry("1200x800+30+40")
+    pump(app)
+
+    app.on_close()
+
+    assert settings_store.saved[-1].window_geometry.startswith("1200x800")
+
+
+def test_close_still_closes_when_settings_cannot_be_saved(app, settings_store: FakeSettingsStore, caplog) -> None:
+    settings_store.error = OSError("disk full")
+
+    with caplog.at_level(logging.WARNING):
+        app.on_close()
+
+    assert "disk full" in caplog.text
+    with pytest.raises(tk.TclError):
+        app.root.winfo_exists()
+
+
+def test_portable_mode_shows_a_badge(make_app) -> None:
+    def label_texts(application) -> list[str]:
+        return [str(widget.cget("text")) for widget in iter_widgets(application.root) if isinstance(widget, ttk.Label)]
+
+    assert tr("portable_mode_badge") not in label_texts(make_app())
+    assert tr("portable_mode_badge") in label_texts(make_app(portable=True))
+
+
+# --- Random offset validation ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("offset", ["abc", "", "60", "-1"])
+def test_invalid_random_offset_blocks_human_like_playback(app, offset: str) -> None:
+    app.apply_loaded_actions([make_action(0.5)])
+    app.ui_vars.human.set(True)
+    app.ui_vars.random_offset.set(offset)
+
+    app.toggle_playback()
+    pump(app)
+
+    assert app.player.play_calls == []
+    assert app.playing is False
+    assert app.ui_vars.status.get() == tr("random_offset_invalid")
+    assert app.ui_vars.mode.get() == tr("mode_ready")
+
+
+def test_random_offset_accepts_decimal_comma(app) -> None:
+    app.apply_loaded_actions([make_action(0.5)])
+    app.ui_vars.random_offset.set("2,5")
+
+    app.toggle_playback()
+
+    assert app.player.play_calls[-1]["jitter"] == 2.5
