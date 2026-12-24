@@ -37,10 +37,16 @@ def app_dir() -> Path:
     """Return the folder the user launched the app from.
 
     Frozen builds use the executable's folder (not ``_MEIPASS``, which is the
-    ``_internal`` or temp extraction folder); the source tree uses the repo root.
+    ``_internal`` or temp extraction folder), or on macOS the folder holding the
+    ``.app`` bundle; the source tree uses the repo root.
     """
     if is_frozen():
-        return Path(sys.executable).resolve().parent
+        exe_dir = Path(sys.executable).resolve().parent
+        # macOS: .../ClickForMe.app/Contents/MacOS/ClickForMe -> the folder holding the .app,
+        # so portable files never land inside (and break) the signed bundle.
+        if sys.platform == "darwin" and exe_dir.name == "MacOS" and exe_dir.parent.parent.suffix == ".app":
+            return exe_dir.parent.parent.parent
+        return exe_dir
     return SOURCE_ROOT
 
 

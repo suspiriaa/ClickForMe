@@ -61,6 +61,9 @@ def run_self_test() -> int:
 
 
 def _check_tray() -> list[str]:
+    if sys.platform != "win32":
+        logger.info("Self-test: tray skipped (only supported on Windows)")
+        return []
     quit_requested = threading.Event()
     controller = tray.TrayController(
         resources.APP_LOGO_PATH,

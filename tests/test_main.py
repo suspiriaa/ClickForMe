@@ -110,3 +110,24 @@ def test_self_test_fails_when_ui_cannot_be_imported(quiet_startup: list[str], fa
         main_module.main([main_module.SELF_TEST_FLAG])
 
     assert exit_info.value.code == 1
+
+
+@pytest.mark.parametrize("platform_name", ["darwin", "linux"])
+def test_self_test_skips_tray_off_windows(quiet_startup: list[str], fake_tray, monkeypatch, platform_name: str) -> None:
+    monkeypatch.setattr(sys, "platform", platform_name)
+    fake_tray.start_result = False  # the tray is unsupported there
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 0
+
+
+def test_self_test_still_requires_tray_on_windows(quiet_startup: list[str], fake_tray, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    fake_tray.start_result = False
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 1
