@@ -9,6 +9,8 @@ from clickforme.ui_selection import (
     build_selection_text,
     delete_action,
     drain_action_queue,
+    duplicate_action,
+    move_action,
     parse_delay_input,
     reindex_actions,
     update_action_delay,
@@ -122,3 +124,61 @@ def test_drain_action_queue_treats_other_items_as_refresh_requests() -> None:
 
 def test_drain_action_queue_reports_no_refresh_for_empty_queue() -> None:
     assert drain_action_queue(queue.Queue(), []) is False
+
+
+def snapshot(actions: list[RecordedAction]) -> list[tuple[int, float]]:
+    return [(action.index, action.delay) for action in actions]
+
+
+@pytest.mark.parametrize(
+    ("index", "offset", "expected_delays", "expected_index"),
+    [
+        (1, -1, [0.2, 0.1, 0.3], 0),
+        (1, 1, [0.1, 0.3, 0.2], 2),
+        (0, -1, [0.1, 0.2, 0.3], 0),  # first step: no-op
+        (2, 1, [0.1, 0.2, 0.3], 2),  # last step: no-op
+    ],
+)
+def test_move_action_returns_a_reindexed_new_list(index, offset, expected_delays, expected_index) -> None:
+    actions = [make_action(1, delay=0.1), make_action(2, delay=0.2), make_action(3, delay=0.3)]
+    before = snapshot(actions)
+
+    moved, new_index = move_action(actions, index, offset)
+
+    assert [action.delay for action in moved] == expected_delays
+    assert [action.index for action in moved] == [1, 2, 3]
+    assert new_index == expected_index
+    assert moved is not actions
+    assert snapshot(actions) == before  # the input list and its actions are untouched
+
+
+def test_move_action_rejects_an_index_outside_the_list() -> None:
+    with pytest.raises(IndexError):
+        move_action([make_action(1)], 3, -1)
+
+
+def test_duplicate_action_inserts_an_independent_copy_after_the_original() -> None:
+    actions = [make_action(1, delay=0.1), make_action(2, delay=0.2)]
+    before = snapshot(actions)
+
+    duplicated, new_index = duplicate_action(actions, 0)
+
+    assert [action.delay for action in duplicated] == [0.1, 0.1, 0.2]
+    assert [action.index for action in duplicated] == [1, 2, 3]
+    assert new_index == 1
+    assert duplicated[0] is not duplicated[1]
+    duplicated[1].delay = 9.0
+    assert duplicated[0].delay == 0.1
+    assert snapshot(actions) == before
+
+
+def test_duplicate_action_of_the_last_step_appends() -> None:
+    duplicated, new_index = duplicate_action([make_action(1, delay=0.1), make_action(2, delay=0.2)], 1)
+
+    assert [action.delay for action in duplicated] == [0.1, 0.2, 0.2]
+    assert new_index == 2
+
+
+def test_duplicate_action_rejects_an_index_outside_the_list() -> None:
+    with pytest.raises(IndexError):
+        duplicate_action([], 0)

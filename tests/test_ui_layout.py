@@ -9,7 +9,9 @@ import pytest
 from clickforme import ui_layout
 from clickforme.i18n import LANGUAGE_OPTIONS
 from clickforme.ui_actions import FILE_ACTION_SPECS, PRIMARY_ACTION_SPECS
+from clickforme.presets import PresetLibrary
 from clickforme.settings import RANDOM_OFFSET_MAX, RANDOM_OFFSET_MIN
+from clickforme.ui_presets_panel import PresetsController
 from clickforme.ui_metadata import TITLE_INPUT_LIMIT
 from clickforme.ui_layout import (
     LayoutContext,
@@ -53,6 +55,9 @@ class RecordingCallbacks:
             open_link=lambda url: self.calls.append(("open_link", url)),
             apply_metadata=lambda: self.calls.append(("apply_metadata", None)),
             open_tour=lambda: self.calls.append(("open_tour", None)),
+            move_up=lambda: self.calls.append(("move_up", None)),
+            move_down=lambda: self.calls.append(("move_down", None)),
+            duplicate_action=lambda: self.calls.append(("duplicate_action", None)),
         )
 
 
@@ -107,8 +112,11 @@ def test_create_ui_variables_uses_translated_defaults(tk_root) -> None:
 def test_build_main_window_returns_every_widget(built) -> None:
     _root, widgets, _variables, _recorder, _toggles = built
 
+    optional = {"preset_apply_button"}  # only when a presets controller is given
     for field_name in widgets.__dataclass_fields__:
-        assert getattr(widgets, field_name) is not None, field_name
+        if field_name not in optional:
+            assert getattr(widgets, field_name) is not None, field_name
+    assert widgets.preset_apply_button is None
 
 
 def test_stat_cards_show_initial_values(built) -> None:
@@ -222,7 +230,12 @@ def test_support_links_hide_even_the_repository_without_url(monkeypatch: pytest.
 
 
 def build_with(
-    root: tk.Tk, *, portable: bool = False, tray_supported: bool = False, drop_available: bool = False
+    root: tk.Tk,
+    *,
+    portable: bool = False,
+    tray_supported: bool = False,
+    drop_available: bool = False,
+    presets: PresetsController | None = None,
 ) -> tuple[UIWidgets, RecordingCallbacks]:
     recorder = RecordingCallbacks()
     context = LayoutContext(
@@ -235,6 +248,7 @@ def build_with(
         portable=portable,
         tray_supported=tray_supported,
         drop_available=drop_available,
+        presets=presets,
     )
     return build_main_window(root, context), recorder
 
@@ -333,3 +347,34 @@ def test_side_mouse_buttons_are_not_bound_to_scrolling_on_windows(built) -> None
     assert root.bind_all("<MouseWheel>")
     assert not root.bind_all("<Button-4>")
     assert not root.bind_all("<Button-5>")
+
+
+def test_step_buttons_call_their_commands(built) -> None:
+    root, widgets, _variables, recorder, _toggles = built
+    buttons = button_texts(root)
+
+    for key in ("btn_move_up", "btn_move_down", "btn_duplicate_action"):
+        buttons[f"<{key}>"].invoke()
+
+    assert recorder.calls == [("move_up", None), ("move_down", None), ("duplicate_action", None)]
+    assert len(widgets.step_buttons) == 3
+
+
+def test_presets_card_goes_under_the_details_card_and_info_moves_down(tk_root) -> None:
+    controller = PresetsController(
+        PresetLibrary.from_presets([]),
+        read_playback_values=lambda: (True, 2.0, True),
+        apply_playback_values=lambda _preset: None,
+        set_status=lambda _text, _error: None,
+        translate=echo_translate,
+        ask_import_path=lambda: "",
+        ask_export_path=lambda: "",
+    )
+
+    widgets, _recorder = build_with(tk_root, presets=controller)
+
+    card = widgets.preset_apply_button.master.master
+    assert (card.grid_info()["row"], card.grid_info()["column"]) == (2, 1)
+    tips = next(widget for widget in iter_widgets(tk_root) if isinstance(widget, ttk.LabelFrame))
+    assert tips.master.grid_info()["row"] == 3
+    assert widgets.tree.master.master.grid_info()["rowspan"] == 3

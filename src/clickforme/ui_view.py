@@ -16,6 +16,7 @@ from .ui_layout import (
     create_ui_variables,
 )
 from .ui_metadata import format_tags
+from .ui_presets_panel import PresetsController
 from .ui_selection import build_selection_text
 from .ui_state import MODE_READY, MODE_STYLES, human_status_key, status_color, window_title
 from .ui_theme import apply_theme, load_logo_images
@@ -56,6 +57,7 @@ class MainWindowView:
         portable: bool = False,
         tray_supported: bool = False,
         drop_available: bool = False,
+        presets: PresetsController | None = None,
     ) -> None:
         """(Re)build the main window's widgets, e.g. after a language change.
 
@@ -77,6 +79,7 @@ class MainWindowView:
             portable=portable,
             tray_supported=tray_supported,
             drop_available=drop_available,
+            presets=presets,
         )
         self.widgets = build_main_window(self.root, context)
         self._set_notes(notes)
@@ -151,6 +154,24 @@ class MainWindowView:
         if not selected:
             return None
         return action_index_from_values(tree.item(selected[0], "values"))
+
+    def select_index(self, index: int) -> None:
+        """Select, focus and scroll to the row at ``index``."""
+        tree = self.widgets.tree
+        if tree is None:
+            return
+        items = tree.get_children()
+        if 0 <= index < len(items):
+            tree.selection_set(items[index])
+            tree.focus(items[index])
+            tree.see(items[index])
+
+    def set_editing_enabled(self, enabled: bool) -> None:
+        """Enable or disable the controls that must not run during recording or playback."""
+        buttons = [*self.widgets.step_buttons, self.widgets.preset_apply_button]
+        for button in buttons:
+            if button is not None:
+                button.state(["!disabled"] if enabled else ["disabled"])
 
     def show_selection(self, action: RecordedAction) -> None:
         configure_widget(self.widgets.selection_label, text=build_selection_text(action, self.translate))
