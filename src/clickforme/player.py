@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import random
+import sys
 import threading
 import time
-from ctypes import windll
 from collections.abc import Callable
 
 import pyautogui
 
+from .input_backends.xbuttons import send_xbutton_click
 from .models import RecordedAction
 from .screen_utils import get_virtual_bounds, list_monitors, resolve_playback_target
 
@@ -178,7 +179,9 @@ class Player:
 
     @staticmethod
     def _perform_scroll(scroll_dy: int) -> None:
-        pyautogui.scroll(int(scroll_dy) * 120)
+        # One recorded notch: a 120-unit wheel delta on Windows, one line/click elsewhere.
+        notch = WINDOWS_WHEEL_DELTA if sys.platform == "win32" else 1
+        pyautogui.scroll(int(scroll_dy) * notch)
 
     @staticmethod
     def _perform_key_press(key_name: str) -> None:
@@ -200,25 +203,18 @@ class Player:
         return int(min(max(value, minimum), maximum))
 
 
-MOUSEEVENTF_XDOWN = 0x0080
-MOUSEEVENTF_XUP = 0x0100
-XBUTTON1 = 0x0001
-XBUTTON2 = 0x0002
+WINDOWS_WHEEL_DELTA = 120
 
 
 def _send_xbutton_click(button_number: int, click_count: int = 1) -> None:
-    x_button = XBUTTON1 if button_number == 1 else XBUTTON2
-    for click_index in range(max(1, click_count)):
-        windll.user32.mouse_event(MOUSEEVENTF_XDOWN, 0, 0, x_button, 0)
-        windll.user32.mouse_event(MOUSEEVENTF_XUP, 0, 0, x_button, 0)
-        if click_index + 1 < click_count:
-            time.sleep(0.12)
+    send_xbutton_click(button_number, click_count)
 
 
 def _map_key_name_to_pyautogui(key_name: str) -> str:
+    command_key = "command" if sys.platform == "darwin" else "win"
     key_map = {
-        "cmd": "win",
-        "command": "win",
+        "cmd": command_key,
+        "command": command_key,
         "ctrl_l": "ctrlleft",
         "ctrl_r": "ctrlright",
         "shift_l": "shiftleft",
