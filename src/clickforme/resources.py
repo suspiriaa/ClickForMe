@@ -11,7 +11,7 @@ from pathlib import Path
 
 REPOSITORY_URL = "https://github.com/suspiriaa/ClickForMe"
 PATREON_URL = "https://www.patreon.com/cw/Tonuce"
-KREOSUS_URL = ""
+KREOSUS_URL = "https://kreosus.com/tonuce"
 BUY_ME_A_COFFEE_URL = ""
 
 HERO_BG = "#242934"
