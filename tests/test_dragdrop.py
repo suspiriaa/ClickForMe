@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import dataclasses
+import gc
 import logging
 import struct
 import sys
@@ -192,12 +193,85 @@ def test_install_hooks_the_window_and_uninstall_restores_it(tk_root: tk.Tk) -> N
 
 
 @windows_only
-def test_uninstall_after_the_window_is_destroyed_does_not_raise(tk_root: tk.Tk) -> None:
+def test_destroying_the_window_releases_the_hook(tk_root: tk.Tk) -> None:
     handle = install_file_drop(tk_root, lambda _paths: None)
     assert handle is not None
     tk_root.destroy()
+    assert not handle.installed  # released on WM_NCDESTROY
+    handle.uninstall()  # and a later uninstall does not touch the dead window
+
+
+@windows_only
+def test_hook_survives_when_the_caller_drops_the_handle(tk_root: tk.Tk) -> None:
+    received: list[list[Path]] = []
+    hwnd = install_file_drop(tk_root, received.append).hwnd
+    gc.collect()
+    tk_root.geometry("300x200")
+    tk_root.update()  # window messages now go through the hook
+
+    _send_simulated_drop(hwnd, ["kept.cfm.json"])
+    tk_root.update()
+    assert received == [[Path("kept.cfm.json")]]
+    install_file_drop(tk_root, received.append).uninstall()
+
+
+@windows_only
+def test_installing_twice_returns_the_same_handle_with_the_new_callback(tk_root: tk.Tk) -> None:
+    api = dragdrop._load_win32_api()
+    original_proc = api.get_window_long(tk_root.winfo_id(), GWLP_WNDPROC)
+    first: list[list[Path]] = []
+    second: list[list[Path]] = []
+    handle = install_file_drop(tk_root, first.append)
+    assert install_file_drop(tk_root, second.append) is handle
+
+    _send_simulated_drop(handle.hwnd, ["twice.cfm.json"])
+    tk_root.update()
+    assert (first, second) == ([], [[Path("twice.cfm.json")]])
+
     handle.uninstall()
-    assert not handle.installed
+    assert api.get_window_long(handle.hwnd, GWLP_WNDPROC) == original_proc
+
+
+@windows_only
+def test_uninstall_under_a_later_hook_passes_messages_through(tk_root: tk.Tk) -> None:
+    api = dragdrop._load_win32_api()
+    received: list[list[Path]] = []
+    handle = install_file_drop(tk_root, received.append)
+    assert handle is not None
+    hwnd = handle.hwnd
+    below = api.get_window_long(hwnd, GWLP_WNDPROC)
+    later_hook = api.window_proc_type(
+        lambda h, message, wparam, lparam: api.call_window_proc(below, h, message, wparam, lparam)
+    )
+    api.set_window_long(hwnd, GWLP_WNDPROC, ctypes.cast(later_hook, ctypes.c_void_p))
+    try:
+        handle.uninstall()
+        assert not handle.installed
+        assert api.get_window_long(hwnd, GWLP_WNDPROC) == ctypes.cast(later_hook, ctypes.c_void_p).value
+        tk_root.title("messages still reach Tk")
+        tk_root.update()
+        assert tk_root.title() == "messages still reach Tk"
+    finally:
+        api.set_window_long(hwnd, GWLP_WNDPROC, below)
+    assert received == []
+
+
+@windows_only
+def test_successful_drop_releases_the_hdrop(tk_root: tk.Tk, monkeypatch: pytest.MonkeyPatch) -> None:
+    real_api = dragdrop._load_win32_api()
+    finished: list[int] = []
+
+    def recording_finish(hdrop: int) -> None:
+        finished.append(hdrop)
+        real_api.drag_finish(hdrop)
+
+    monkeypatch.setattr(dragdrop, "_load_win32_api", lambda: dataclasses.replace(real_api, drag_finish=recording_finish))
+    handle = install_file_drop(tk_root, lambda _paths: None)
+    try:
+        _send_simulated_drop(handle.hwnd, ["a.cfm.json"])
+    finally:
+        handle.uninstall()
+    assert len(finished) == 1
 
 
 @windows_only
