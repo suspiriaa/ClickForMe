@@ -38,6 +38,8 @@ Get-FileHash .\ClickForMe-0.2.0-win64.zip -Algorithm SHA256
 
 This is the first release with macOS and Linux builds. They are built and smoke-tested automatically, but have had far less real-world use than the Windows build, and the tray icon and drag and drop are Windows-only for now. Reports are very welcome.
 
+**The macOS build has not yet been tried on a real Mac.** On macOS 14 and later it may quit at startup or on the first key press, because the keyboard library it uses reads the keyboard layout off the main thread, which newer macOS versions do not allow. If that happens, please [open an issue](https://github.com/suspiriaa/ClickForMe/issues) with the crash report from Console.app.
+
 **macOS 11 or newer, Apple silicon.** Download `ClickForMe-0.2.0-macos-arm64.zip`, unzip it and move `ClickForMe.app` to Applications. The app is not notarized, so the first launch needs an extra step:
 
 - macOS 14 and earlier: Control-click the app, choose **Open**, then **Open** again.

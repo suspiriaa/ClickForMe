@@ -25,7 +25,7 @@ ClickForMe is a lightweight desktop utility for recording and replaying simple c
 
 ## Next Priorities
 
-- Confirm the macOS build on real hardware, then make its release smoke test blocking
+- Confirm the macOS build on real hardware (pynput reads the keyboard layout off the main thread, which macOS 14+ may reject), then make its release smoke test blocking
 - Find why the Tk window tests hang on the GitHub macOS runner; they are skipped there for now (see `tests/conftest.py`)
 - Tray icon and drag and drop on macOS and Linux
 - Plural-aware strings (English shows "1 monitors detected") and a wider Button column for long labels such as Russian hotkey names

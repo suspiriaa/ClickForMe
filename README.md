@@ -20,7 +20,7 @@ Get the latest version from [GitHub Releases](https://github.com/suspiriaa/Click
 | Platform | File | Status |
 | --- | --- | --- |
 | Windows 10 and 11, 64-bit | `ClickForMe-<version>-win64.zip` | Supported |
-| macOS 11 or newer, Apple silicon | `ClickForMe-<version>-macos-arm64.zip` (`ClickForMe.app`) | Experimental, no tray icon |
+| macOS 11 or newer, Apple silicon | `ClickForMe-<version>-macos-arm64.zip` (`ClickForMe.app`) | Experimental, not yet tested on a real Mac, no tray icon |
 | Linux x86_64, X11 | `ClickForMe-<version>-linux-x86_64.tar.gz` | Experimental, no tray icon |
 
 The macOS and Linux builds are experimental: CI builds them for the first time in v0.2.0, and they have had far less real-world use than the Windows build. Every download has a `.sha256` file next to it for checking.
