@@ -138,12 +138,28 @@ def test_hotkey_action_uses_pyautogui_hotkey() -> None:
         ("darwin", "command", "command"),
         ("darwin", "ctrl_l", "ctrlleft"),
         ("win32", "page_down", "pgdn"),
+        # The recorder stores Cmd as "win"; pyautogui on macOS only knows "command".
+        ("darwin", "win", "command"),
+        ("darwin", "winleft", "command"),
+        ("darwin", "cmd_r", "command"),
+        ("win32", "win", "win"),
+        ("linux", "win", "win"),
     ],
 )
 def test_key_names_map_per_platform(monkeypatch, platform_name: str, key_name: str, expected: str) -> None:
     monkeypatch.setattr(sys, "platform", platform_name)
 
     assert player_module._map_key_name_to_pyautogui(key_name) == expected
+
+
+def test_cmd_hotkey_recorded_as_win_replays_as_command_on_macos(monkeypatch) -> None:
+    triggered = []
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(player_module.pyautogui, "hotkey", lambda *keys: triggered.append(keys))
+
+    Player()._perform_hotkey("win+c")
+
+    assert triggered == [("command", "c")]
 
 
 def test_side_buttons_go_through_the_cross_platform_sender(monkeypatch) -> None:

@@ -204,6 +204,7 @@ class Player:
 
 
 WINDOWS_WHEEL_DELTA = 120
+MACOS_COMMAND_ALIASES = ("win", "winleft", "winright", "cmd_l", "cmd_r")
 
 
 def _send_xbutton_click(button_number: int, click_count: int = 1) -> None:
@@ -227,4 +228,8 @@ def _map_key_name_to_pyautogui(key_name: str) -> str:
         "num_lock": "numlock",
         "print_screen": "printscreen",
     }
+    if sys.platform == "darwin":
+        # The recorder stores Cmd as "win"; pyautogui on macOS only knows "command"
+        # and silently skips names it does not know.
+        key_map = {**key_map, **dict.fromkeys(MACOS_COMMAND_ALIASES, "command")}
     return key_map.get(key_name.lower(), key_name.lower())
