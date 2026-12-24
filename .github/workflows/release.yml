@@ -55,6 +55,26 @@ jobs:
         shell: pwsh
         run: ./scripts/build_windows.ps1 -Python python -SkipTests
 
+      # Non-blocking until it is known to work on hosted runners (the tray needs a
+      # shell notification area). Runs after zipping, so its log is not shipped.
+      - name: Smoke-test the packaged app
+        shell: pwsh
+        env:
+          CLICKFORME_PORTABLE: "1"
+        run: |
+          $app = Join-Path $PWD 'dist/ClickForMe'
+          $process = Start-Process -FilePath (Join-Path $app 'ClickForMe.exe') -ArgumentList '--self-test' -PassThru
+          $null = $process.Handle  # cache the handle so ExitCode stays readable
+          if (-not $process.WaitForExit(60000)) {
+            Stop-Process -Id $process.Id -Force
+            Write-Host "::warning::Packaged self-test timed out after 60 s."
+          } elseif ($process.ExitCode -ne 0) {
+            Write-Host "::warning::Packaged self-test failed with exit code $($process.ExitCode)."
+          } else {
+            Write-Host "Packaged self-test passed."
+          }
+          Get-Content (Join-Path $app 'logs/clickforme.log') -ErrorAction SilentlyContinue
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:

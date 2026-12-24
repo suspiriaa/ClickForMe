@@ -230,3 +230,8 @@ Desktop.ini
 
 # Packaging: the project spec is tracked even though *.spec is ignored above.
 !/packaging/clickforme.spec
+
+# Logs and settings written next to app.py when running from source in portable mode.
+/logs/
+/settings.json
+/ClickForMe.portable

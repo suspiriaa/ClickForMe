@@ -50,20 +50,34 @@ If PowerShell refuses to run the script, start it with
 Each run deletes `build/pyinstaller/` and `dist/` first. Run the result with
 `dist\ClickForMe\ClickForMe.exe`; the exe must stay in its folder next to `_internal/`.
 
+### Checking a build
+
+`ClickForMe.exe --self-test` checks a build without any clicks. It imports the UI
+modules, shows the tray icon, confirms Windows registered it, triggers its Quit
+item, and exits with code 0 on success or 1 on failure. The details go to the
+log file (see [Logs](#logs)). To keep that log out of `%APPDATA%`, run it in
+portable mode:
+
+```powershell
+$env:CLICKFORME_PORTABLE = '1'
+(Start-Process dist\ClickForMe\ClickForMe.exe --self-test -PassThru -Wait).ExitCode
+Get-Content dist\ClickForMe\logs\clickforme.log
+```
+
 ### What is left out on purpose
 
-`packaging/clickforme.spec` excludes Pillow, NumPy and OpenCV. pyautogui only needs
-them for screenshots and image search, which ClickForMe does not use. If a
-feature starts using `pyautogui.screenshot()` or `locateOnScreen()`, remove them
-from `excludes`.
+`packaging/clickforme.spec` bundles Pillow, because pystray needs it to turn the
+PNG logo into the tray icon. It leaves out Pillow's AVIF, WebP and FreeType
+extensions (about 10 MB), plus NumPy and OpenCV, which pyautogui only needs for
+screenshots and image search. If a feature starts using `pyautogui.screenshot()`,
+`locateOnScreen()` or `ImageFont`, remove the matching entries from `excludes`.
 
 ### Changing the icon
 
-`logos/app-logo.ico` is generated from `logos/app-logo.png` and committed, so
-builds do not need Pillow. After changing the PNG:
+`logos/app-logo.ico` is generated from `logos/app-logo.png` and committed. After
+changing the PNG, regenerate it (Pillow is installed with the project on Windows):
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install pillow
 .\.venv\Scripts\python.exe scripts\generate_icon.py
 ```
 
@@ -85,7 +99,26 @@ create `ClickForMe.portable` in the unzipped `ClickForMe` folder. The folder mus
 be writable.
 
 A missing, unreadable or invalid settings file never stops the app: it falls
-back to defaults and logs a warning.
+back to defaults and writes a warning to the log.
+
+## Logs
+
+The app writes `clickforme.log` to a `logs` folder next to the settings:
+
+- **Normal mode:** `%APPDATA%\ClickForMe\logs\clickforme.log`
+- **Portable mode:** `logs\clickforme.log` next to `ClickForMe.exe`
+
+If that folder cannot be written (for example a portable copy on read-only
+media), the log goes to `%TEMP%\ClickForMe\logs\` instead. The file rotates at
+512 KB and keeps three old copies (`clickforme.log.1` to `.3`), so it stays under
+2 MB. It is UTF-8 text.
+
+The log records startup (version, portable mode, log location), warnings such as
+an ignored settings value, and the full traceback of any crash, including crashes
+in background threads. When a user reports a bug, ask for this file.
+
+When run from source, warnings and errors also appear in the console. The
+packaged app has no console.
 
 ## Cut a release
 
@@ -101,7 +134,8 @@ back to defaults and logs a warning.
    ```
 
 5. The **Release** workflow runs the tests, checks that the tag matches
-   `__version__`, builds on `windows-latest`, and creates a **draft** GitHub
+   `__version__`, builds on `windows-latest`, runs `--self-test` on the build
+   (for now a failure only adds a warning to the run), and creates a **draft** GitHub
    Release with the zip and its `.sha256` attached. It uses
    `docs/release-notes-<tag>.md` as the notes when that file exists, and
    generated notes otherwise. Tags like `v0.2.0a1`, `v0.2.0b2` or `v0.2.0rc1` are
