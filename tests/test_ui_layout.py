@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from tkinter import ttk
 
@@ -51,6 +52,7 @@ class RecordingCallbacks:
             delete_action=lambda: self.calls.append(("delete_action", None)),
             open_link=lambda url: self.calls.append(("open_link", url)),
             apply_metadata=lambda: self.calls.append(("apply_metadata", None)),
+            open_tour=lambda: self.calls.append(("open_tour", None)),
         )
 
 
@@ -190,6 +192,7 @@ def test_configure_widget_ignores_missing_widget(tk_root) -> None:
 def test_support_links_skip_unconfigured_urls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ui_layout, "REPOSITORY_URL", "https://repo")
     monkeypatch.setattr(ui_layout, "PATREON_URL", "")
+    monkeypatch.setattr(ui_layout, "KREOSUS_URL", "")
     monkeypatch.setattr(ui_layout, "BUY_ME_A_COFFEE_URL", "https://coffee")
 
     assert support_links(echo_translate) == [
@@ -198,7 +201,29 @@ def test_support_links_skip_unconfigured_urls(monkeypatch: pytest.MonkeyPatch) -
     ]
 
 
-def build_with(root: tk.Tk, *, portable: bool) -> tuple[UIWidgets, RecordingCallbacks]:
+def test_support_links_show_every_configured_link_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ui_layout, "REPOSITORY_URL", "https://repo")
+    monkeypatch.setattr(ui_layout, "PATREON_URL", "https://patreon")
+    monkeypatch.setattr(ui_layout, "KREOSUS_URL", "https://kreosus")
+    monkeypatch.setattr(ui_layout, "BUY_ME_A_COFFEE_URL", "")
+
+    assert support_links(echo_translate) == [
+        SupportLink("<btn_repo>", "https://repo", (0, 8)),
+        SupportLink("<btn_patreon>", "https://patreon", (0, 8)),
+        SupportLink("<btn_kreosus>", "https://kreosus", None),
+    ]
+
+
+def test_support_links_hide_even_the_repository_without_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("REPOSITORY_URL", "PATREON_URL", "KREOSUS_URL", "BUY_ME_A_COFFEE_URL"):
+        monkeypatch.setattr(ui_layout, name, "")
+
+    assert support_links(echo_translate) == []
+
+
+def build_with(
+    root: tk.Tk, *, portable: bool = False, tray_supported: bool = False, drop_available: bool = False
+) -> tuple[UIWidgets, RecordingCallbacks]:
     recorder = RecordingCallbacks()
     context = LayoutContext(
         translate=echo_translate,
@@ -208,6 +233,8 @@ def build_with(root: tk.Tk, *, portable: bool) -> tuple[UIWidgets, RecordingCall
         header_logo=None,
         monitor_text="",
         portable=portable,
+        tray_supported=tray_supported,
+        drop_available=drop_available,
     )
     return build_main_window(root, context), recorder
 
@@ -274,3 +301,35 @@ def test_random_offset_spinbox_covers_the_valid_range(built) -> None:
     spinbox = next(widget for widget in iter_widgets(root) if isinstance(widget, ttk.Spinbox))
 
     assert (float(spinbox.cget("from")), float(spinbox.cget("to"))) == (RANDOM_OFFSET_MIN, RANDOM_OFFSET_MAX)
+
+
+def test_quick_tour_button_calls_open_tour(built) -> None:
+    root, _widgets, _variables, recorder, _toggles = built
+
+    button_texts(root)["<btn_tour>"].invoke()
+
+    assert recorder.calls == [("open_tour", None)]
+
+
+@pytest.mark.parametrize("supported", [False, True])
+def test_tray_checkbox_is_disabled_without_tray_support(tk_root, supported: bool) -> None:
+    widgets, _recorder = build_with(tk_root, tray_supported=supported)
+
+    assert widgets.tray_checkbox.cget("text") == "<tray_minimize_label>"
+    assert widgets.tray_checkbox.instate(["disabled"]) is not supported
+
+
+@pytest.mark.parametrize("available", [False, True])
+def test_drop_hint_only_when_drops_work(tk_root, available: bool) -> None:
+    build_with(tk_root, drop_available=available)
+
+    assert ("<drop_hint>" in label_texts(tk_root)) is available
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows-only binding check")
+def test_side_mouse_buttons_are_not_bound_to_scrolling_on_windows(built) -> None:
+    root, _widgets, _variables, _recorder, _toggles = built
+
+    assert root.bind_all("<MouseWheel>")
+    assert not root.bind_all("<Button-4>")
+    assert not root.bind_all("<Button-5>")

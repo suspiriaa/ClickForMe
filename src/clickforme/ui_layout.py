@@ -6,6 +6,7 @@ reaches the widgets through ``UICallbacks``; shared state goes through ``UIVaria
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,10 +14,11 @@ from tkinter import ttk
 from typing import NamedTuple
 
 from .i18n import LANGUAGE_OPTIONS
-from .resources import BUY_ME_A_COFFEE_URL, HERO_BADGE_BG, HERO_BG, PATREON_URL, REPOSITORY_URL
+from .resources import BUY_ME_A_COFFEE_URL, HERO_BADGE_BG, HERO_BG, KREOSUS_URL, PATREON_URL, REPOSITORY_URL
 from .settings import RANDOM_OFFSET_MAX, RANDOM_OFFSET_MIN
 from .ui_actions import FILE_ACTION_SPECS, HOTKEY_HINTS, PRIMARY_ACTION_SPECS, pack_options
 from .ui_details_panel import build_details_card
+from .ui_platform import extra_wheel_events, wheel_scroll_units
 from .ui_settings import DEFAULT_LANGUAGE_OPTION, format_random_offset
 from .ui_state import human_status_key
 from .ui_theme import APP_BG, CARD_BG, HERO_SUBTEXT, HERO_TEXT, MUTED, SOFT_BG, TEXT, font
@@ -26,7 +28,7 @@ Translate = Callable[..., str]
 
 DEFAULT_RANDOM_OFFSET = 2.0
 STATUS_WRAP = 900
-MOUSEWHEEL_STEP = 120
+SUPPORT_BUTTON_GAP = (0, 8)
 
 
 @dataclass(frozen=True)
@@ -42,6 +44,7 @@ class UIVariables:
     last_input: tk.StringVar
     meta_title: tk.StringVar
     meta_tags: tk.StringVar
+    minimize_to_tray: tk.BooleanVar
 
 
 def create_ui_variables(root: tk.Misc, translate: Translate) -> UIVariables:
@@ -57,6 +60,7 @@ def create_ui_variables(root: tk.Misc, translate: Translate) -> UIVariables:
         last_input=tk.StringVar(master=root, value=translate("stat_input_idle")),
         meta_title=tk.StringVar(master=root, value=""),
         meta_tags=tk.StringVar(master=root, value=""),
+        minimize_to_tray=tk.BooleanVar(master=root, value=False),
     )
 
 
@@ -69,6 +73,7 @@ class UICallbacks:
     delete_action: Callable[[], None]
     open_link: Callable[[str], None]
     apply_metadata: Callable[[], None]
+    open_tour: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -85,6 +90,7 @@ class UIWidgets:
     input_status_value: ttk.Label | None = None
     meta_notes: tk.Text | None = None
     meta_timestamps: ttk.Label | None = None
+    tray_checkbox: ttk.Checkbutton | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +102,8 @@ class LayoutContext:
     header_logo: tk.PhotoImage | None
     monitor_text: str
     portable: bool = False
+    tray_supported: bool = False
+    drop_available: bool = False
 
 
 def configure_widget(widget: tk.Misc | None, **options: object) -> None:
@@ -108,7 +116,7 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
     main = _build_scroll_shell(root)
     mode_label = _build_hero(main, ctx)
     _build_shortcuts(main, ctx.translate)
-    stat_labels, status_label = _build_control_card(main, ctx)
+    stat_labels, status_label, tray_checkbox = _build_control_card(main, ctx)
     content = _build_content_frame(main)
     tree = _build_action_table(content, ctx)
     selection_label = _build_editor(content, ctx)
@@ -132,6 +140,7 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
         input_status_value=input_label,
         meta_notes=details.notes,
         meta_timestamps=details.timestamps,
+        tray_checkbox=tray_checkbox,
     )
 
 
@@ -154,10 +163,14 @@ def _build_scroll_shell(root: tk.Tk) -> ttk.Frame:
 
     main.bind("<Configure>", lambda _event=None: canvas.configure(scrollregion=canvas.bbox("all")))
     canvas.bind("<Configure>", lambda event: canvas.itemconfigure(canvas_window, width=event.width))
-    canvas.bind_all(
-        "<MouseWheel>",
-        lambda event: canvas.yview_scroll(int(-1 * (event.delta / MOUSEWHEEL_STEP)), "units"),
-    )
+
+    def on_wheel(event: tk.Event) -> None:
+        units = wheel_scroll_units(sys.platform, delta=getattr(event, "delta", 0), button=getattr(event, "num", None))
+        canvas.yview_scroll(units, "units")
+
+    canvas.bind_all("<MouseWheel>", on_wheel)
+    for sequence in extra_wheel_events(sys.platform):
+        canvas.bind_all(sequence, on_wheel)
     return main
 
 
@@ -211,6 +224,9 @@ def _build_hero_controls(hero: ttk.Frame, ctx: LayoutContext) -> ttk.Label:
     )
     language_combo.pack(side="left")
     language_combo.bind("<<ComboboxSelected>>", ctx.callbacks.change_language)
+    ttk.Button(lang_wrap, text=ctx.translate("btn_tour"), command=ctx.callbacks.open_tour, style="Secondary.TButton").pack(
+        side="left", padx=(10, 0)
+    )
     if ctx.portable:
         ttk.Label(
             hero_right,
@@ -235,7 +251,9 @@ def _build_shortcuts(parent: ttk.Frame, translate: Translate) -> None:
         )
 
 
-def _build_control_card(parent: ttk.Frame, ctx: LayoutContext) -> tuple[tuple[ttk.Label, ...], ttk.Label]:
+def _build_control_card(
+    parent: ttk.Frame, ctx: LayoutContext
+) -> tuple[tuple[ttk.Label, ...], ttk.Label, ttk.Checkbutton]:
     translate = ctx.translate
     control_card = ttk.Frame(parent, style="Card.TFrame", padding=16)
     control_card.grid(row=2, column=0, sticky="ew")
@@ -256,13 +274,13 @@ def _build_control_card(parent: ttk.Frame, ctx: LayoutContext) -> tuple[tuple[tt
         for column, (title_key, value) in enumerate(stat_cards)
     )
 
-    _build_playback_options(control_card, ctx)
+    tray_checkbox = _build_playback_options(control_card, ctx)
     status_label = ttk.Label(control_card, textvariable=ctx.variables.status, style="Status.TLabel", wraplength=STATUS_WRAP)
     status_label.pack(anchor="w", pady=(8, 0))
     ttk.Label(
         control_card, textvariable=ctx.variables.summary, background=CARD_BG, foreground=MUTED, wraplength=STATUS_WRAP
     ).pack(anchor="w", pady=(4, 0))
-    return stat_labels, status_label
+    return stat_labels, status_label, tray_checkbox
 
 
 def _build_action_buttons(parent: ttk.Frame, ctx: LayoutContext) -> None:
@@ -285,7 +303,7 @@ def build_stat_card(parent: ttk.Frame, title: str, value: str, column: int) -> t
     return value_label
 
 
-def _build_playback_options(parent: ttk.Frame, ctx: LayoutContext) -> None:
+def _build_playback_options(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Checkbutton:
     variables = ctx.variables
     options = ttk.Frame(parent, style="Card.TFrame")
     options.pack(fill="x", pady=(0, 6))
@@ -305,6 +323,14 @@ def _build_playback_options(parent: ttk.Frame, ctx: LayoutContext) -> None:
         variable=variables.human,
         command=ctx.on_human_toggle,
     ).pack(side="left", padx=(18, 0))
+    tray_checkbox = ttk.Checkbutton(
+        options,
+        text=ctx.translate("tray_minimize_label"),
+        variable=variables.minimize_to_tray,
+        state="normal" if ctx.tray_supported else "disabled",
+    )
+    tray_checkbox.pack(side="left", padx=(18, 0))
+    return tray_checkbox
 
 
 def _build_content_frame(parent: ttk.Frame) -> ttk.Frame:
@@ -322,7 +348,11 @@ def _build_action_table(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Treeview:
     table_wrap.columnconfigure(0, weight=1)
     table_wrap.rowconfigure(2, weight=1)
     ttk.Label(table_wrap, text=ctx.translate("table_title"), style="Section.TLabel").pack(anchor="w")
-    ttk.Label(table_wrap, text=ctx.translate("table_subtitle"), style="Muted.TLabel").pack(anchor="w", pady=(2, 10))
+    ttk.Label(table_wrap, text=ctx.translate("table_subtitle"), style="Muted.TLabel").pack(
+        anchor="w", pady=(2, 2 if ctx.drop_available else 10)
+    )
+    if ctx.drop_available:
+        ttk.Label(table_wrap, text=ctx.translate("drop_hint"), style="Muted.TLabel").pack(anchor="w", pady=(0, 10))
 
     tree_frame = ttk.Frame(table_wrap, style="Card.TFrame")
     tree_frame.pack(fill="both", expand=True)
@@ -376,13 +406,19 @@ class SupportLink(NamedTuple):
 
 
 def support_links(translate: Translate) -> list[SupportLink]:
-    """Return the project/support buttons to show; optional links appear only when configured."""
-    links = [SupportLink(translate("btn_repo"), REPOSITORY_URL, (0, 8))]
-    if PATREON_URL:
-        links.append(SupportLink(translate("btn_patreon"), PATREON_URL, (0, 8)))
-    if BUY_ME_A_COFFEE_URL:
-        links.append(SupportLink(translate("btn_support"), BUY_ME_A_COFFEE_URL, None))
-    return links
+    """Return the project/support buttons to show: only links that have a URL, in a fixed order."""
+    configured = [
+        (translate("btn_repo"), REPOSITORY_URL),
+        (translate("btn_patreon"), PATREON_URL),
+        (translate("btn_kreosus"), KREOSUS_URL),
+        (translate("btn_support"), BUY_ME_A_COFFEE_URL),
+    ]
+    shown = [(label, url) for label, url in configured if url]
+    last = len(shown) - 1
+    return [
+        SupportLink(label, url, None if position == last else SUPPORT_BUTTON_GAP)
+        for position, (label, url) in enumerate(shown)
+    ]
 
 
 def _build_info_panel(parent: ttk.Frame, ctx: LayoutContext) -> None:

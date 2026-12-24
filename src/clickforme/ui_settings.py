@@ -77,11 +77,12 @@ def settings_from_ui(
     human_enabled: bool,
     loop_enabled: bool,
     random_offset_text: str,
+    minimize_to_tray: bool,
     window_geometry: str | None,
 ) -> AppSettings:
     """Return ``current`` updated from the window.
 
-    Fields the window does not edit (tray, onboarding) are kept. An invalid
+    Fields the window does not edit (onboarding) are kept. An invalid
     offset keeps the last saved one; ``window_geometry=None`` keeps the saved geometry.
     """
     try:
@@ -94,5 +95,6 @@ def settings_from_ui(
         human_enabled=human_enabled,
         loop_enabled=loop_enabled,
         random_offset=random_offset,
+        minimize_to_tray=minimize_to_tray,
         window_geometry=current.window_geometry if window_geometry is None else window_geometry,
     )
