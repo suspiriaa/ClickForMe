@@ -5,6 +5,7 @@ __version__ = "0.1.0"
 __all__ = [
     "__version__",
     "app_logging",
+    "dragdrop",
     "i18n",
     "input_backends",
     "locales",
@@ -20,6 +21,7 @@ __all__ = [
     "ui_actions",
     "ui_dialogs",
     "ui_layout",
+    "ui_onboarding",
     "ui_selection",
     "ui_state",
     "ui_storage",
