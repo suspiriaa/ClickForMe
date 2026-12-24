@@ -27,6 +27,7 @@ __all__ = [
     "ui_onboarding",
     "ui_platform",
     "ui_preferences",
+    "ui_presets_panel",
     "ui_selection",
     "ui_settings",
     "ui_state",
