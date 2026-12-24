@@ -58,6 +58,7 @@ def test_format_random_offset_matches_spinbox_display() -> None:
         ("1200x800+5000+100", "1200x800"),
         ("1200x800+100+-900", "1200x800"),
         ("500x300+10+10", "840x620+10+10"),
+        ("5000x2500+0+0", "3840x1080+0+0"),
         ("garbage", DEFAULT_GEOMETRY),
     ],
 )

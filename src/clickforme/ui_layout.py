@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from .i18n import LANGUAGE_OPTIONS
 from .resources import BUY_ME_A_COFFEE_URL, HERO_BADGE_BG, HERO_BG, PATREON_URL, REPOSITORY_URL
+from .settings import RANDOM_OFFSET_MAX, RANDOM_OFFSET_MIN
 from .ui_actions import FILE_ACTION_SPECS, HOTKEY_HINTS, PRIMARY_ACTION_SPECS, pack_options
 from .ui_details_panel import build_details_card
 from .ui_settings import DEFAULT_LANGUAGE_OPTION, format_random_offset
@@ -289,9 +290,14 @@ def _build_playback_options(parent: ttk.Frame, ctx: LayoutContext) -> None:
     options = ttk.Frame(parent, style="Card.TFrame")
     options.pack(fill="x", pady=(0, 6))
     ttk.Label(options, text=ctx.translate("random_label"), background=CARD_BG, foreground=TEXT).pack(side="left")
-    ttk.Spinbox(options, from_=0, to=10, increment=0.5, width=8, textvariable=variables.random_offset).pack(
-        side="left", padx=(8, 18)
-    )
+    ttk.Spinbox(
+        options,
+        from_=RANDOM_OFFSET_MIN,
+        to=RANDOM_OFFSET_MAX,
+        increment=0.5,
+        width=8,
+        textvariable=variables.random_offset,
+    ).pack(side="left", padx=(8, 18))
     ttk.Checkbutton(options, text=ctx.translate("loop_label"), variable=variables.loop).pack(side="left")
     ttk.Checkbutton(
         options,

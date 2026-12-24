@@ -8,6 +8,7 @@ import pytest
 from clickforme import ui_layout
 from clickforme.i18n import LANGUAGE_OPTIONS
 from clickforme.ui_actions import FILE_ACTION_SPECS, PRIMARY_ACTION_SPECS
+from clickforme.settings import RANDOM_OFFSET_MAX, RANDOM_OFFSET_MIN
 from clickforme.ui_metadata import TITLE_INPUT_LIMIT
 from clickforme.ui_layout import (
     LayoutContext,
@@ -266,3 +267,10 @@ def test_language_list_shows_every_language_without_scrolling(built) -> None:
     combo = next(widget for widget in iter_widgets(root) if isinstance(widget, ttk.Combobox))
 
     assert int(combo.cget("height")) == len(LANGUAGE_OPTIONS)
+
+
+def test_random_offset_spinbox_covers_the_valid_range(built) -> None:
+    root, _widgets, _variables, _recorder, _toggles = built
+    spinbox = next(widget for widget in iter_widgets(root) if isinstance(widget, ttk.Spinbox))
+
+    assert (float(spinbox.cget("from")), float(spinbox.cget("to"))) == (RANDOM_OFFSET_MIN, RANDOM_OFFSET_MAX)

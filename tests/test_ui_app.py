@@ -707,6 +707,31 @@ def test_save_uses_unapplied_details(app, monkeypatch: pytest.MonkeyPatch, tmp_p
     assert app.recording_metadata.title == "Typed only"
 
 
+def test_clearing_while_the_save_dialog_is_open_saves_the_snapshot_and_keeps_the_clear(
+    app, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # The native dialog keeps Tk events running, so F9 can clear the list before the dialog returns.
+    path = tmp_path / "snapshot.cfm.json"
+
+    def dialog_during_which_f9_is_pressed(_translate) -> str:
+        app.clear_actions()
+        return str(path)
+
+    monkeypatch.setattr(ui, "ask_save_recording_path", dialog_during_which_f9_is_pressed)
+    app.apply_loaded_actions([make_action(0.5), make_action(1.0)])
+    fill_details_form(app, title="Before clear", notes="", tags="")
+
+    app.save_actions_to_file()
+    pump(app)
+
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert len(saved["actions"]) == 2
+    assert saved["metadata"]["title"] == "Before clear"
+    assert app.actions == []
+    assert app.recording_metadata == RecordingMetadata()
+    assert app.view.read_metadata_form() == ("", "", "")
+
+
 def test_save_with_invalid_details_does_not_ask_for_a_path(app, monkeypatch: pytest.MonkeyPatch) -> None:
     asked: list[bool] = []
     monkeypatch.setattr(ui, "ask_save_recording_path", lambda _translate: asked.append(True) or "")

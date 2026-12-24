@@ -198,3 +198,26 @@ def test_save_on_close_logs_errors_instead_of_raising(tk_root, caplog) -> None:
 
     assert errors == []
     assert "disk full" in caplog.text
+
+
+def test_repeated_save_errors_are_reported_once_until_a_save_succeeds(tk_root) -> None:
+    errors: list[OSError] = []
+    store = FakeStore(PermissionError("read-only"))
+    persistence, variables = make_persistence(tk_root, store, errors)
+    persistence.apply_to_ui()
+    persistence.watch()
+
+    variables.loop.set(True)
+    pump(tk_root)
+    variables.loop.set(False)
+    pump(tk_root)
+    assert len(errors) == 1
+
+    store.error = None
+    variables.loop.set(True)
+    pump(tk_root)
+    store.error = PermissionError("read-only again")
+    variables.loop.set(False)
+    pump(tk_root)
+
+    assert [str(error) for error in errors] == ["read-only", "read-only again"]

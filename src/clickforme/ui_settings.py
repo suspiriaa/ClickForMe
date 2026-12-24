@@ -47,7 +47,7 @@ def restore_geometry(
 ) -> str:
     """Return a Tk geometry for the saved window size and position.
 
-    The size is raised to ``min_size``. The position is dropped (letting the OS
+    The size is kept between ``min_size`` and the desktop size. The position is dropped (letting the OS
     place the window) when it would leave the window off every monitor, for
     example after a monitor was unplugged. ``virtual_bounds`` is
     ``(left, top, width, height)`` of the whole desktop.
@@ -55,13 +55,14 @@ def restore_geometry(
     match = _GEOMETRY_RE.fullmatch(saved)
     if match is None:
         return default
-    width = max(int(match[1]), min_size[0])
-    height = max(int(match[2]), min_size[1])
+    left, top, desktop_width, desktop_height = virtual_bounds
+    # No larger than the desktop (a window saved on a bigger monitor), no smaller than the minimum.
+    width = max(min(int(match[1]), desktop_width), min_size[0])
+    height = max(min(int(match[2]), desktop_height), min_size[1])
     size = f"{width}x{height}"
     if match[3] is None or match[3] == "-" or match[5] == "-":
         return size
     x, y = int(match[4]), int(match[6])
-    left, top, desktop_width, desktop_height = virtual_bounds
     on_screen = (
         left - width + VISIBLE_MARGIN <= x <= left + desktop_width - VISIBLE_MARGIN
         and top - EDGE_SLACK <= y <= top + desktop_height - VISIBLE_MARGIN

@@ -43,6 +43,7 @@ class SettingsPersistence:
         self._on_error = on_error
         self._delay_ms = SETTINGS_SAVE_DELAY_MS if delay_ms is None else delay_ms
         self._job: str | None = None
+        self._error_reported = False
 
     def apply_to_ui(self) -> None:
         variables = self.variables
@@ -66,11 +67,16 @@ class SettingsPersistence:
             self._job = None
 
     def save_now(self) -> None:
+        """Save the window's settings; report a failure once until a save succeeds again."""
         self._job = None
         try:
             self._write(window_geometry=None)
         except OSError as error:
-            self._on_error(error)
+            if not self._error_reported:
+                self._error_reported = True
+                self._on_error(error)
+            return
+        self._error_reported = False
 
     def save_on_close(self, window_geometry: str | None) -> None:
         """Final save with the window's size and position; never raises ``OSError``."""

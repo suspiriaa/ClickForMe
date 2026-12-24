@@ -324,23 +324,23 @@ class ClickForMeApp:
         metadata = self.read_metadata_form()
         if metadata is None:
             return
+        # The native dialog keeps Tk events running, so hotkeys (F9 clear, F6 record) can change
+        # the state while it is open: save what was on screen when Save was pressed.
+        actions, screen_size, metadata_before = list(self.actions), self.record_screen_size, self.recording_metadata
         path = ask_save_recording_path(self.tr)
         if not path:
             return
         try:
             written = save_actions(
-                path,
-                self.actions,
-                language=self.language,
-                record_screen_size=self.record_screen_size,
-                metadata=metadata,
+                path, actions, language=self.language, record_screen_size=screen_size, metadata=metadata
             )
         except SAVE_EXCEPTIONS as exc:
             message = describe_error(exc)
             self.set_status(message, error=True)
             self.view.show_error_dialog(self.tr("save_title"), message)
             return
-        self.set_recording_metadata(written)
+        if self.recording_metadata is metadata_before:  # Not cleared, reloaded or re-recorded meanwhile.
+            self.set_recording_metadata(written)
         self.set_status(self.tr("save_success"))
 
     def load_actions_from_file(self) -> None:
