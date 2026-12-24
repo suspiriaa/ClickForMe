@@ -25,7 +25,15 @@ jobs:
       matrix:
         # macos-latest runs on Apple silicon (arm64). ubuntu-22.04 has the oldest
         # glibc (2.35) on hosted runners; a Linux build only runs on that glibc or newer.
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        # smoke_required: a failing --self-test stops the release. Off for macOS
+        # until a hosted Mac has been seen passing it.
+        include:
+          - os: windows-latest
+            smoke_required: true
+          - os: macos-latest
+            smoke_required: false
+          - os: ubuntu-22.04
+            smoke_required: true
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
@@ -81,9 +89,10 @@ jobs:
             python scripts/build_release.py --skip-tests
           fi
 
-      # Non-blocking until it is known to work on hosted runners. Runs after
-      # archiving, so its log is not shipped.
+      # Runs after archiving, so its log is not shipped.
       - name: Smoke-test the packaged app
+        env:
+          SMOKE_REQUIRED: ${{ matrix.smoke_required }}
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             smoke=(xvfb-run -a python scripts/build_release.py --smoke)
@@ -91,6 +100,10 @@ jobs:
             smoke=(python scripts/build_release.py --smoke)
           fi
           if ! "${smoke[@]}"; then
+            if [ "$SMOKE_REQUIRED" = "true" ]; then
+              echo "::error::Packaged self-test failed on $RUNNER_OS; see the log above."
+              exit 1
+            fi
             echo "::warning::Packaged self-test failed on $RUNNER_OS; see the log above."
           fi
 

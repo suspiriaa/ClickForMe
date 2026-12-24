@@ -230,8 +230,9 @@ packaged apps have no console.
    silicon) and `ubuntu-22.04`. On each it does the following:
    - runs the tests and checks that the tag matches `__version__`
    - builds and archives the app
-   - runs `--self-test` on the build (for now a failure only adds a warning to
-     the run)
+   - runs `--self-test` on the build. A failure stops the release on Windows and
+     Linux. On macOS it only adds a warning for now, until a hosted Mac has been
+     seen passing it; then set `smoke_required: true` for macOS in the workflow.
 
    It then creates one **draft** GitHub Release with the three archives and their
    `.sha256` files. It publishes nothing unless all three platforms built.
