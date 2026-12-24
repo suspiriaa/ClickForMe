@@ -3,15 +3,26 @@
 from __future__ import annotations
 
 import json
+import unicodedata
+from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .models import RecordedAction
+from .models import RecordedAction, RecordingMetadata
 
 
 class RecordingValidationError(ValueError):
     """Raised when a recording payload is missing required structure or values."""
 
+
+RECORDING_FORMAT_VERSION = 2
+SUPPORTED_FORMAT_VERSIONS = (1, 2)
+
+MAX_TITLE_LENGTH = 120
+MAX_NOTES_LENGTH = 2000
+MAX_TAG_COUNT = 20
+MAX_TAG_LENGTH = 32
 
 REQUIRED_ACTION_FIELDS = (
     "recorded_x",
@@ -48,25 +59,79 @@ def action_to_dict(action: RecordedAction) -> dict[str, float | int | str]:
     }
 
 
+def metadata_to_dict(metadata: RecordingMetadata) -> dict[str, object]:
+    """Convert recording metadata into the JSON-safe ``metadata`` block."""
+    return {
+        "title": metadata.title,
+        "notes": metadata.notes,
+        "tags": list(metadata.tags),
+        "created_at": metadata.created_at,
+        "updated_at": metadata.updated_at,
+    }
+
+
+def parse_recording_metadata(raw: object) -> RecordingMetadata:
+    """Validate and normalize a recording's ``metadata`` block.
+
+    ``None`` (no block) gives empty metadata. Unknown fields are ignored. The
+    title is trimmed and must be one line without control characters; notes
+    lose trailing whitespace only; tags are trimmed, lowercased,
+    de-duplicated in order, and empty tags are dropped; timestamps are
+    converted to UTC with a ``Z`` suffix. Length limits apply after this
+    normalization.
+    """
+    if raw is None:
+        return RecordingMetadata()
+    if not isinstance(raw, dict):
+        raise RecordingValidationError("Recording metadata must be an object.")
+    return RecordingMetadata(
+        title=_parse_title(raw.get("title", "")),
+        notes=_parse_notes(raw.get("notes", "")),
+        tags=_parse_tags(raw.get("tags", [])),
+        created_at=_parse_timestamp(raw.get("created_at", ""), "created_at"),
+        updated_at=_parse_timestamp(raw.get("updated_at", ""), "updated_at"),
+    )
+
+
+def touch_metadata(metadata: RecordingMetadata, now: datetime | None = None) -> RecordingMetadata:
+    """Return a copy with ``updated_at`` set to ``now`` and ``created_at`` filled if empty.
+
+    ``now`` defaults to the current time and must be timezone-aware.
+    """
+    moment = now if now is not None else datetime.now(timezone.utc)
+    if moment.utcoffset() is None:
+        raise ValueError("now must be a timezone-aware datetime.")
+    timestamp = _format_utc(moment)
+    return replace(metadata, created_at=metadata.created_at or timestamp, updated_at=timestamp)
+
+
 def build_payload(
     actions: list[RecordedAction],
     *,
     language: str = "en",
     record_screen_size: tuple[int, int] | None = None,
+    metadata: RecordingMetadata | None = None,
 ) -> dict[str, object]:
-    """Build the persisted payload for a recording."""
+    """Build the persisted payload for a recording.
+
+    ``metadata`` is validated and normalized (see
+    :func:`parse_recording_metadata`) but not stamped: empty timestamps stay
+    empty. :func:`save_recording` is what sets them.
+    """
+    checked_metadata = _check_metadata(metadata or RecordingMetadata())
     return {
         "app": "Click For Me",
-        "version": 1,
+        "version": RECORDING_FORMAT_VERSION,
         "language": language,
         "record_screen_size": list(record_screen_size or (0, 0)),
+        "metadata": metadata_to_dict(checked_metadata),
         "actions": [action_to_dict(action) for action in actions],
     }
 
 
 def parse_recording_payload(payload: dict[str, object]) -> tuple[list[RecordedAction], dict[str, object]]:
     """Validate a recording payload and return actions with metadata."""
-    _validate_payload_header(payload)
+    version_number = _validate_payload_header(payload)
     items = payload["actions"]
     if not isinstance(items, list):
         raise RecordingValidationError("Recording payload is missing an action list.")
@@ -100,10 +165,15 @@ def parse_recording_payload(payload: dict[str, object]) -> tuple[list[RecordedAc
             )
         )
 
+    # Version 1 never defined a metadata block, so one in an older file is ignored.
+    has_metadata_block = version_number is not None and version_number >= 2
     metadata = {
         "language": payload.get("language"),
         "record_screen_size": payload.get("record_screen_size"),
         "version": payload.get("version"),
+        "recording_metadata": (
+            parse_recording_metadata(payload.get("metadata")) if has_metadata_block else RecordingMetadata()
+        ),
     }
     return loaded_actions, metadata
 
@@ -114,14 +184,24 @@ def save_recording(
     *,
     language: str = "en",
     record_screen_size: tuple[int, int] | None = None,
-) -> None:
-    """Persist recording data to a `.cfm.json` file."""
+    metadata: RecordingMetadata | None = None,
+) -> RecordingMetadata:
+    """Persist recording data to a `.cfm.json` file and return the metadata written.
+
+    ``updated_at`` is set to the current UTC time and ``created_at`` is
+    filled in when empty. Invalid metadata raises
+    :class:`RecordingValidationError` before anything is written.
+    """
     payload = build_payload(
         actions,
         language=language,
         record_screen_size=record_screen_size,
+        metadata=touch_metadata(metadata or RecordingMetadata()),
     )
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    # Encode before opening the file: a failure here must not truncate an existing recording.
+    data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
+    path.write_bytes(data)
+    return parse_recording_metadata(payload["metadata"])
 
 
 def load_recording(path: Path) -> list[RecordedAction]:
@@ -138,20 +218,33 @@ def load_recording_with_metadata(path: Path) -> tuple[list[RecordedAction], dict
     return parse_recording_payload(payload)
 
 
-def _validate_payload_header(payload: dict[str, object]) -> None:
+def _validate_payload_header(payload: dict[str, object]) -> int | None:
+    """Validate the payload header and return its format version (``None`` if absent)."""
     app_name = payload.get("app")
     if app_name is not None and app_name != "Click For Me":
         raise RecordingValidationError("Recording payload app name is not recognized.")
 
-    version = payload.get("version")
-    if version is not None:
-        try:
-            if int(version) != 1:
-                raise RecordingValidationError("Recording payload version is not supported.")
-        except (TypeError, ValueError) as exc:
-            raise RecordingValidationError("Recording payload version must be an integer.") from exc
+    version_number = _parse_version(payload.get("version"))
+    _validate_screen_size(payload.get("record_screen_size"))
+    return version_number
 
-    screen_size = payload.get("record_screen_size")
+
+def _parse_version(version: object) -> int | None:
+    if version is None:
+        return None
+    try:
+        version_number = int(version)
+    except (TypeError, ValueError) as exc:
+        raise RecordingValidationError("Recording payload version must be an integer.") from exc
+    if version_number not in SUPPORTED_FORMAT_VERSIONS:
+        supported = ", ".join(str(number) for number in SUPPORTED_FORMAT_VERSIONS)
+        raise RecordingValidationError(
+            f"Recording payload version is not supported: {version_number} (supported: {supported})."
+        )
+    return version_number
+
+
+def _validate_screen_size(screen_size: object) -> None:
     if screen_size is None:
         return
     if not isinstance(screen_size, list) or len(screen_size) != 2:
@@ -219,3 +312,106 @@ def _coerce_action_type(value: Any, action_number: int) -> str:
 
 def _coerce_optional_string(value: Any) -> str:
     return str(value).strip()
+
+
+def _check_metadata(metadata: RecordingMetadata) -> RecordingMetadata:
+    """Run in-memory metadata through the same rules as metadata read from disk."""
+    return parse_recording_metadata(
+        {
+            "title": metadata.title,
+            "notes": metadata.notes,
+            "tags": metadata.tags,
+            "created_at": metadata.created_at,
+            "updated_at": metadata.updated_at,
+        }
+    )
+
+
+def _require_text(value: Any, label: str) -> str:
+    """Return ``value`` if it is a string that can be written as UTF-8."""
+    if not isinstance(value, str):
+        raise RecordingValidationError(f"Recording metadata {label} must be a string.")
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise RecordingValidationError(
+            f"Recording metadata {label} contains invalid Unicode (unpaired surrogate)."
+        ) from exc
+    return value
+
+
+def _check_max_length(text: str, label: str, max_length: int) -> None:
+    if len(text) > max_length:
+        raise RecordingValidationError(
+            f"Recording metadata {label} must be at most {max_length} characters (got {len(text)})."
+        )
+
+
+def _has_control_characters(text: str) -> bool:
+    return any(unicodedata.category(character) == "Cc" for character in text)
+
+
+def _parse_title(value: Any) -> str:
+    title = _require_text(value, "title").strip()
+    if len(title.splitlines()) > 1:
+        raise RecordingValidationError("Recording metadata title must be a single line.")
+    if _has_control_characters(title):
+        raise RecordingValidationError("Recording metadata title must not contain control characters.")
+    _check_max_length(title, "title", MAX_TITLE_LENGTH)
+    return title
+
+
+def _parse_notes(value: Any) -> str:
+    notes = _require_text(value, "notes").rstrip()
+    _check_max_length(notes, "notes", MAX_NOTES_LENGTH)
+    return notes
+
+
+def _parse_tags(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, (list, tuple)):
+        raise RecordingValidationError("Recording metadata tags must be a list of strings.")
+    tags: dict[str, None] = {}
+    for tag_number, tag in enumerate(value, start=1):
+        label = f"tag #{tag_number}"
+        normalized = _require_text(tag, label).strip().lower()
+        if not normalized or normalized in tags:
+            continue
+        if _has_control_characters(normalized):
+            raise RecordingValidationError(f"Recording metadata {label} must not contain control characters.")
+        _check_max_length(normalized, label, MAX_TAG_LENGTH)
+        tags[normalized] = None
+        if len(tags) > MAX_TAG_COUNT:
+            raise RecordingValidationError(
+                f"Recording metadata can have at most {MAX_TAG_COUNT} tags."
+            )
+    return tuple(tags)
+
+
+def _parse_timestamp(value: Any, field_name: str) -> str:
+    if not isinstance(value, str):
+        raise RecordingValidationError(f"Recording metadata {field_name} must be a string.")
+    text = value.strip()
+    if not text:
+        return ""
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise RecordingValidationError(
+            f"Recording metadata {field_name} must be an ISO-8601 timestamp, got {text!r}."
+        ) from exc
+    if parsed.utcoffset() is None:
+        raise RecordingValidationError(
+            f"Recording metadata {field_name} must include a UTC offset, for example 2026-12-24T10:15:30Z."
+        )
+    try:
+        return _format_utc(parsed)
+    except OverflowError as exc:
+        raise RecordingValidationError(
+            f"Recording metadata {field_name} is out of range: {text!r}."
+        ) from exc
+
+
+def _format_utc(moment: datetime) -> str:
+    """Format an aware datetime as ``YYYY-MM-DDTHH:MM:SSZ`` in UTC."""
+    utc_moment = moment.astimezone(timezone.utc).replace(microsecond=0, tzinfo=None)
+    return f"{utc_moment.isoformat()}Z"
