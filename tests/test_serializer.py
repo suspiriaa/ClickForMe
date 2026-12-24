@@ -29,6 +29,7 @@ from clickforme.serializer import (
     parse_recording_payload,
     save_recording,
     touch_metadata,
+    write_file_atomically,
 )
 
 
@@ -342,6 +343,14 @@ def test_failure_during_atomic_write_keeps_original_and_cleans_up(
 
     assert recording_path.read_bytes() == b"ORIGINAL"
     assert sorted(path.name for path in tmp_path.iterdir()) == ["keep.cfm.json"]
+
+
+def test_write_file_atomically_creates_and_replaces_any_file(tmp_path: Path) -> None:
+    target = tmp_path / "presets.json"
+    write_file_atomically(target, b"first")
+    write_file_atomically(target, b"second")
+    assert target.read_bytes() == b"second"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["presets.json"]
 
 
 def test_atomic_write_replaces_content_and_leaves_no_temp_files(tmp_path: Path) -> None:
