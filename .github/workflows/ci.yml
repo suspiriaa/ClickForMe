@@ -14,7 +14,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # cov_fail_under: each OS checks its own branch coverage. Windows sits just
+        # under its measured 96%. macOS and Linux have not been measured yet, so
+        # they hold the 80% floor; raise them once a CI run reports their numbers.
+        include:
+          - os: windows-latest
+            cov_fail_under: 94
+          - os: macos-latest
+            cov_fail_under: 80
+          - os: ubuntu-latest
+            cov_fail_under: 80
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -58,10 +67,27 @@ jobs:
           print(f"py-compile-ok {len(paths)}")
           PY
 
-      - name: Run pytest
+      - name: Run pytest with coverage
+        env:
+          COV_FAIL_UNDER: ${{ matrix.cov_fail_under }}
         run: |
+          coverage_args=(
+            --cov=clickforme
+            --cov-report=term-missing:skip-covered
+            --cov-report="xml:coverage-$RUNNER_OS.xml"
+            --cov-fail-under="$COV_FAIL_UNDER"
+          )
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest -q
+            xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest -q "${coverage_args[@]}"
           else
-            python -m pytest -q
+            python -m pytest -q "${coverage_args[@]}"
           fi
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ runner.os }}
+          path: coverage-${{ runner.os }}.xml
+          if-no-files-found: warn
+          retention-days: 14
