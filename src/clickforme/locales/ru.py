@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "Недопустимая предустановка: {error}",
     "preset_file_type": "Файл Предустановок ClickForMe",
     "preset_select_first": "Сначала выберите предустановку.",
+    "btn_move_up": "Вверх",
+    "btn_move_down": "Вниз",
+    "btn_duplicate_action": "Дублировать",
+    "action_moved": "Действие #{index} перемещено.",
+    "action_duplicated": "Действие #{index} продублировано.",
 }

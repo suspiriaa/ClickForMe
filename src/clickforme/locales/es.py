@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "El preajuste no es válido: {error}",
     "preset_file_type": "Archivo de Preajustes de ClickForMe",
     "preset_select_first": "Selecciona primero un preajuste.",
+    "btn_move_up": "Subir",
+    "btn_move_down": "Bajar",
+    "btn_duplicate_action": "Duplicar",
+    "action_moved": "Acción #{index} movida.",
+    "action_duplicated": "Acción #{index} duplicada.",
 }

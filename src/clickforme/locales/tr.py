@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "Ön ayar geçersiz: {error}",
     "preset_file_type": "ClickForMe Ön Ayar Dosyası",
     "preset_select_first": "Önce bir ön ayar seç.",
+    "btn_move_up": "Yukarı Taşı",
+    "btn_move_down": "Aşağı Taşı",
+    "btn_duplicate_action": "Çoğalt",
+    "action_moved": "Hareket #{index} taşındı.",
+    "action_duplicated": "Hareket #{index} çoğaltıldı.",
 }
