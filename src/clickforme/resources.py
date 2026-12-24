@@ -32,6 +32,17 @@ def resource_root() -> Path:
     return SOURCE_ROOT
 
 
+def app_dir() -> Path:
+    """Return the folder the user launched the app from.
+
+    Frozen builds use the executable's folder (not ``_MEIPASS``, which is the
+    ``_internal`` or temp extraction folder); the source tree uses the repo root.
+    """
+    if is_frozen():
+        return Path(sys.executable).resolve().parent
+    return SOURCE_ROOT
+
+
 def resource_path(*parts: str) -> Path:
     """Build an absolute path to a bundled resource."""
     return resource_root().joinpath(*parts)

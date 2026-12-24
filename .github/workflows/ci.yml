@@ -32,9 +32,9 @@ jobs:
           import py_compile
 
           paths = (
-              list(Path("src/clickforme").glob("*.py"))
-              + list(Path("src/clickforme/input_backends").glob("*.py"))
-              + list(Path("tests").glob("*.py"))
+              list(Path("src/clickforme").rglob("*.py"))
+              + list(Path("tests").rglob("*.py"))
+              + list(Path("scripts").glob("*.py"))
           )
           for path in paths:
               py_compile.compile(str(path), doraise=True)

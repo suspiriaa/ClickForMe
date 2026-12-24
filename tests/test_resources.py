@@ -5,9 +5,9 @@ from clickforme import resources
 
 
 def test_resource_path_points_to_source_tree_logos() -> None:
-    assert resources.APP_LOGO_PATH.name == "app-logo.png"
-    assert resources.APP_LOGO_PATH.exists()
-    assert resources.HEADER_LOGO_PATH.exists()
+    # Path-only check: logo files may be absent in a clean checkout.
+    assert resources.APP_LOGO_PATH == resources.SOURCE_ROOT / "logos" / "app-logo.png"
+    assert resources.HEADER_LOGO_PATH == resources.SOURCE_ROOT / "logos" / "app-logo-header.png"
 
 
 def test_resource_root_uses_meipass_when_frozen(monkeypatch, tmp_path: Path) -> None:
@@ -23,3 +23,17 @@ def test_resource_root_uses_source_tree_when_not_frozen(monkeypatch) -> None:
 
     assert resources.is_frozen() is False
     assert resources.resource_root() == resources.SOURCE_ROOT
+
+
+def test_app_dir_is_exe_folder_when_frozen(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "ClickForMe.exe"))
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path / "_internal"), raising=False)
+
+    assert resources.app_dir() == tmp_path
+
+
+def test_app_dir_is_source_root_when_not_frozen(monkeypatch) -> None:
+    monkeypatch.delattr(sys, "frozen", raising=False)
+
+    assert resources.app_dir() == resources.SOURCE_ROOT

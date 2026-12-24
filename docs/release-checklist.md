@@ -23,15 +23,21 @@ Use this checklist before publishing a new public version of ClickForMe.
 
 ## Packaging Readiness
 
-- Confirm [pyproject.toml](../pyproject.toml) metadata is correct
-- Verify the current packaging plan for Windows distribution
-- Test the packaged build on a clean Windows machine when packaging is available
-- Confirm required dependencies are bundled correctly
-- Check global hotkeys and playback permissions on a non-dev machine
+See [packaging.md](packaging.md) for build and release details.
+
+- Confirm `__version__` in `src/clickforme/__init__.py` is the version being released
+- Run `.\scripts\build_windows.ps1` locally and confirm it finishes without warnings
+- Run the **Release** workflow by hand (dry run) and confirm the zip artifact appears
+- On a clean Windows machine without Python, unzip the build and launch `ClickForMe.exe`
+- Confirm the window icon and header logo appear
+- Check global hotkeys (F6-F10), recording, and playback in the packaged build
+- Note any SmartScreen or antivirus warnings in the release notes
 
 ## Release Steps
 
 - Review and update [CHANGELOG.md](../CHANGELOG.md)
-- Tag the release version
-- Publish or update the GitHub release notes
+- Add `docs/release-notes-v<version>.md`; the release workflow uses it as the notes
+- Push the `v<version>` tag and wait for the **Release** workflow to finish
+- Open the draft release and check that the zip and `.sha256` are attached
+- Publish the draft release
 - Announce support links only if they are active and accurate
