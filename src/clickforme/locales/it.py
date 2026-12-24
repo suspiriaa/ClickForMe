@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "Il preset non è valido: {error}",
     "preset_file_type": "File di Preset ClickForMe",
     "preset_select_first": "Seleziona prima un preset.",
+    "btn_move_up": "Sposta Su",
+    "btn_move_down": "Sposta Giù",
+    "btn_duplicate_action": "Duplica",
+    "action_moved": "Azione #{index} spostata.",
+    "action_duplicated": "Azione #{index} duplicata.",
 }

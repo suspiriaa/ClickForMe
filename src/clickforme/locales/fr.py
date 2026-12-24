@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "Le préréglage n'est pas valide : {error}",
     "preset_file_type": "Fichier de Préréglages ClickForMe",
     "preset_select_first": "Sélectionnez d'abord un préréglage.",
+    "btn_move_up": "Monter",
+    "btn_move_down": "Descendre",
+    "btn_duplicate_action": "Dupliquer",
+    "action_moved": "Action #{index} déplacée.",
+    "action_duplicated": "Action #{index} dupliquée.",
 }

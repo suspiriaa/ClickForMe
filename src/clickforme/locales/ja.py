@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "プリセットが正しくありません: {error}",
     "preset_file_type": "ClickForMe プリセットファイル",
     "preset_select_first": "先にプリセットを選択してください。",
+    "btn_move_up": "上へ移動",
+    "btn_move_down": "下へ移動",
+    "btn_duplicate_action": "複製",
+    "action_moved": "アクション #{index} を移動しました。",
+    "action_duplicated": "アクション #{index} を複製しました。",
 }

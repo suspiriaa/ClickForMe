@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "Die Voreinstellung ist ungültig: {error}",
     "preset_file_type": "ClickForMe-Voreinstellungsdatei",
     "preset_select_first": "Wähle zuerst eine Voreinstellung aus.",
+    "btn_move_up": "Nach Oben",
+    "btn_move_down": "Nach Unten",
+    "btn_duplicate_action": "Duplizieren",
+    "action_moved": "Aktion #{index} verschoben.",
+    "action_duplicated": "Aktion #{index} dupliziert.",
 }

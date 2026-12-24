@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "预设无效：{error}",
     "preset_file_type": "ClickForMe 预设文件",
     "preset_select_first": "请先选择一个预设。",
+    "btn_move_up": "上移",
+    "btn_move_down": "下移",
+    "btn_duplicate_action": "复制",
+    "action_moved": "已移动操作 #{index}。",
+    "action_duplicated": "已复制操作 #{index}。",
 }

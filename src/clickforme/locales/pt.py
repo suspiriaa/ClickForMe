@@ -163,4 +163,9 @@ STRINGS: dict[str, str] = {
     "preset_invalid": "A predefinição é inválida: {error}",
     "preset_file_type": "Arquivo de Predefinições do ClickForMe",
     "preset_select_first": "Selecione uma predefinição primeiro.",
+    "btn_move_up": "Mover para Cima",
+    "btn_move_down": "Mover para Baixo",
+    "btn_duplicate_action": "Duplicar",
+    "action_moved": "Ação #{index} movida.",
+    "action_duplicated": "Ação #{index} duplicada.",
 }
