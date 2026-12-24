@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import shutil
+import time
 import unicodedata
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -27,6 +28,11 @@ MAX_TITLE_LENGTH = 120
 MAX_NOTES_LENGTH = 2000
 MAX_TAG_COUNT = 20
 MAX_TAG_LENGTH = 32
+
+# How long save_recording keeps retrying while Windows reports the target as
+# locked by another program: 10 attempts, 0.45 s of waiting in the worst case.
+REPLACE_ATTEMPTS = 10
+REPLACE_RETRY_DELAY_SECONDS = 0.05
 
 REQUIRED_ACTION_FIELDS = (
     "recorded_x",
@@ -211,31 +217,80 @@ def save_recording(
 def _write_atomically(path: Path, data: bytes) -> None:
     """Replace ``path`` with ``data`` so it never holds a partial file.
 
-    The bytes go to a temporary file in the same directory, are flushed to
-    disk, and then swapped in with :func:`os.replace`. On any failure the
-    temporary file is removed and the existing file is left as it was.
-    Writing through a symlink updates its target, an existing file keeps its
-    permission bits, and a read-only file is refused as a plain write would
-    be (a rename alone could replace it on POSIX).
+    The bytes go to a short-named temporary file in the same directory, are
+    flushed to disk, and are then swapped in with :func:`os.replace`. If an
+    exception interrupts this, the temporary file is removed and the existing
+    file is left as it was; a hard kill can leave a ``.cfm-*.tmp`` file
+    behind, never a damaged recording.
+
+    Kept from a plain write: writing through a symlink updates its target,
+    an existing file keeps its permission bits when the file system allows
+    it, and a file the user cannot write to is refused (a rename alone could
+    replace it). Because the file is replaced rather than rewritten, its
+    ACL, owner, creation time, and hard links are not carried over.
     """
     target = path.resolve() if path.is_symlink() else path
-    if target.exists() and not os.access(target, os.W_OK):
-        raise PermissionError(errno.EACCES, "Recording file is read-only", str(target))
-    temp_path = target.with_name(f".{target.name}.{secrets.token_hex(4)}.tmp")
+    if target.exists():
+        _ensure_writable(target)
+    temp_path = target.with_name(f".cfm-{secrets.token_hex(4)}.tmp")
+    handle = open(temp_path, "xb")  # if this fails there is no temporary file to clean up
     try:
-        with open(temp_path, "xb") as handle:
+        with handle:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        if target.exists():
-            shutil.copymode(target, temp_path)
-        os.replace(temp_path, target)
+        _copy_permission_bits(target, temp_path)
+        _replace_with_retry(temp_path, target)
     except BaseException as error:
         try:
             temp_path.unlink(missing_ok=True)
         except OSError as cleanup_error:
             error.add_note(f"Could not remove temporary file {temp_path}: {cleanup_error}")
         raise
+
+
+def _ensure_writable(target: Path) -> None:
+    """Refuse a file the user cannot write to, as a plain write would.
+
+    Opening for append checks the read-only flag, POSIX permissions, and
+    Windows ACLs alike without changing the file.
+    """
+    try:
+        with open(target, "ab"):
+            pass
+    except PermissionError as exc:
+        raise PermissionError(errno.EACCES, "Recording file is not writable", str(target)) from exc
+
+
+def _copy_permission_bits(target: Path, temp_path: Path) -> None:
+    if not target.exists():
+        return
+    try:
+        shutil.copymode(target, temp_path)
+    except OSError:
+        # Some file systems (FAT, some network shares) reject chmod. The data
+        # is already safe in the temporary file; only the old mode is lost.
+        pass
+
+
+def _replace_with_retry(source: Path, target: Path) -> None:
+    """Call :func:`os.replace`, retrying briefly while the target is locked.
+
+    On Windows a file cannot be replaced while another program (an antivirus
+    scan, a sync client, a reader) has it open; such locks are usually short.
+    """
+    for attempt in range(1, REPLACE_ATTEMPTS + 1):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError as error:
+            if attempt == REPLACE_ATTEMPTS:
+                error.add_note(
+                    f"Could not replace {target} after {REPLACE_ATTEMPTS} attempts; "
+                    "the file may be open in another program."
+                )
+                raise
+            time.sleep(REPLACE_RETRY_DELAY_SECONDS)
 
 
 def load_recording(path: Path) -> list[RecordedAction]:
