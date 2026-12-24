@@ -222,6 +222,7 @@ def test_failed_rotation_keeps_appending(tmp_path: Path, monkeypatch) -> None:
     assert all(line in text for line in lines)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows blocks renaming an open file")
 def test_log_survives_another_handle_on_the_file(tmp_path: Path, monkeypatch) -> None:
     # On Windows a second open handle (e.g. a second ClickForMe) blocks the rename.
     monkeypatch.setattr(app_logging, "MAX_LOG_BYTES", 500)

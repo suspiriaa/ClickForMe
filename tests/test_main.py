@@ -61,9 +61,11 @@ class FakeTray:
 
 @pytest.fixture
 def fake_tray(monkeypatch):
+    """A fake tray on Windows, the one platform where the self-test checks it."""
     FakeTray.start_result, FakeTray.registered = True, True
     FakeTray.quit_works, FakeTray.stop_works = True, True
     monkeypatch.setattr(main_module.tray, "TrayController", FakeTray)
+    monkeypatch.setattr(sys, "platform", "win32")
     return FakeTray
 
 
