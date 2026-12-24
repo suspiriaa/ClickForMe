@@ -4,6 +4,7 @@ __version__ = "0.1.0"
 
 __all__ = [
     "__version__",
+    "app_logging",
     "i18n",
     "input_backends",
     "locales",
@@ -15,6 +16,7 @@ __all__ = [
     "serializer",
     "screen_utils",
     "settings",
+    "tray",
     "ui_actions",
     "ui_dialogs",
     "ui_layout",
