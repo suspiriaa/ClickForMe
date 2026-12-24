@@ -28,7 +28,7 @@ class EditorCommands:
 @dataclass(frozen=True)
 class EditorWidgets:
     selection_label: ttk.Label
-    step_buttons: tuple[ttk.Button, ...]
+    step_buttons: tuple[ttk.Button, ...]  # every button that changes steps; disabled while running
 
 
 def build_editor_card(
@@ -50,14 +50,16 @@ def build_editor_card(
     form.pack(fill="x", pady=(16, 0))
     ttk.Label(form, text=translate("delay_label"), background=CARD_BG).grid(row=0, column=0, sticky="w")
     ttk.Entry(form, textvariable=delay_var, width=14).grid(row=1, column=0, sticky="w", pady=(6, 0))
-    ttk.Button(editor, text=translate("btn_update_delay"), command=commands.update_delay, style="Secondary.TButton").pack(
-        anchor="w", pady=(12, 8)
+    update = ttk.Button(
+        editor, text=translate("btn_update_delay"), command=commands.update_delay, style="Secondary.TButton"
     )
-    step_buttons = _build_step_buttons(editor, translate, commands)
-    ttk.Button(editor, text=translate("btn_delete_action"), command=commands.delete, style="Danger.TButton").pack(
-        anchor="w"
+    update.pack(anchor="w", pady=(12, 8))
+    move_up, move_down, duplicate = _build_step_buttons(editor, translate, commands)
+    delete = ttk.Button(editor, text=translate("btn_delete_action"), command=commands.delete, style="Danger.TButton")
+    delete.pack(anchor="w")
+    return EditorWidgets(
+        selection_label=selection_label, step_buttons=(update, move_up, move_down, duplicate, delete)
     )
-    return EditorWidgets(selection_label=selection_label, step_buttons=step_buttons)
 
 
 def _build_step_buttons(editor: ttk.Frame, translate: Translate, commands: EditorCommands) -> tuple[ttk.Button, ...]:
