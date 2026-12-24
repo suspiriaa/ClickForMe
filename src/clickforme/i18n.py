@@ -19,6 +19,10 @@ LANGUAGE_OPTIONS = {
     "FR": "fr",
     "IT": "it",
     "PT": "pt",
+    "JA": "ja",
+    "ZH": "zh",
+    "KO": "ko",
+    "PL": "pl",
 }
 
 _ENGLISH = LOCALE_CATALOGS[FALLBACK_LANGUAGE]
