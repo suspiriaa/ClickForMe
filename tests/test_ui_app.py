@@ -1276,14 +1276,17 @@ def test_error_dialog_brings_back_a_window_hidden_in_the_tray(app, dialogs) -> N
 
 
 def test_quick_tour_cancels_the_pending_first_run_timer(make_app, settings_store, monkeypatch) -> None:
-    monkeypatch.setattr(ui, "ONBOARDING_DELAY_MS", 200)
+    monkeypatch.setattr(ui, "ONBOARDING_DELAY_MS", 60_000)  # never fires on its own during the test
     settings_store.initial = AppSettings(onboarding_completed=False)
     app = make_app()
+    job = app.onboarding_job
 
+    def pending_jobs() -> tuple[str, ...]:
+        return app.root.tk.splitlist(app.root.tk.call("after", "info"))
+
+    assert job in pending_jobs()
     app.open_onboarding()
-    deadline = time.monotonic() + 0.5
-    while time.monotonic() < deadline:
-        pump(app)
 
+    assert job not in pending_jobs()
+    assert app.onboarding_job is None
     assert len(FakeOnboardingDialog.instances) == 1
-    assert FakeOnboardingDialog.instances[0].lifted == 0
