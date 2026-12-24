@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 LANGUAGE_OPTIONS = {
     "TR": "tr",
     "EN": "en",
@@ -14,14 +12,6 @@ LANGUAGE_OPTIONS = {
     "IT": "it",
     "PT": "pt",
 }
-REPOSITORY_URL = "https://github.com/suspiriaa/ClickForMe"
-PATREON_URL = "https://www.patreon.com/cw/Tonuce"
-BUY_ME_A_COFFEE_URL = ""
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-APP_LOGO_PATH = PROJECT_ROOT / "logos" / "app-logo.png"
-HEADER_LOGO_PATH = PROJECT_ROOT / "logos" / "app-logo-header.png"
-HERO_BG = "#242934"
-HERO_BADGE_BG = "#313847"
 
 TRANSLATIONS = {
     "tr": {

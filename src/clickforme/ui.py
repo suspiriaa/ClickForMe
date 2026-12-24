@@ -7,21 +7,20 @@ from tkinter import filedialog, messagebox, ttk
 import pyautogui
 from pynput import keyboard
 
-from .i18n import (
+from .i18n import LANGUAGE_OPTIONS, TRANSLATIONS
+from .models import MonitorInfo, RecordedAction
+from .mouse_buttons import format_action_label, format_mouse_button_label
+from .player import Player
+from .recorder import Recorder
+from .resources import (
     APP_LOGO_PATH,
     BUY_ME_A_COFFEE_URL,
     HEADER_LOGO_PATH,
     HERO_BADGE_BG,
     HERO_BG,
-    LANGUAGE_OPTIONS,
     PATREON_URL,
     REPOSITORY_URL,
-    TRANSLATIONS,
 )
-from .models import MonitorInfo, RecordedAction
-from .mouse_buttons import format_action_label, format_mouse_button_label
-from .player import Player
-from .recorder import Recorder
 from .screen_utils import (
     get_monitor_for_point as detect_monitor_for_point,
     get_screen_size as detect_screen_size,

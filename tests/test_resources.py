@@ -1,0 +1,25 @@
+import sys
+from pathlib import Path
+
+from clickforme import resources
+
+
+def test_resource_path_points_to_source_tree_logos() -> None:
+    assert resources.APP_LOGO_PATH.name == "app-logo.png"
+    assert resources.APP_LOGO_PATH.exists()
+    assert resources.HEADER_LOGO_PATH.exists()
+
+
+def test_resource_root_uses_meipass_when_frozen(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "_MEIPASS", str(tmp_path), raising=False)
+
+    assert resources.is_frozen() is True
+    assert resources.resource_path("logos", "x.png") == tmp_path / "logos" / "x.png"
+
+
+def test_resource_root_uses_source_tree_when_not_frozen(monkeypatch) -> None:
+    monkeypatch.delattr(sys, "frozen", raising=False)
+
+    assert resources.is_frozen() is False
+    assert resources.resource_root() == resources.SOURCE_ROOT
