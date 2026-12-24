@@ -18,6 +18,7 @@ from .resources import BUY_ME_A_COFFEE_URL, HERO_BADGE_BG, HERO_BG, KREOSUS_URL,
 from .settings import RANDOM_OFFSET_MAX, RANDOM_OFFSET_MIN
 from .ui_actions import FILE_ACTION_SPECS, HOTKEY_HINTS, PRIMARY_ACTION_SPECS, pack_options
 from .ui_details_panel import build_details_card
+from .ui_editor_panel import EditorCommands, bind_step_shortcuts, build_editor_card
 from .ui_platform import extra_wheel_events, wheel_scroll_units
 from .ui_settings import DEFAULT_LANGUAGE_OPTION, format_random_offset
 from .ui_state import human_status_key
@@ -74,6 +75,18 @@ class UICallbacks:
     open_link: Callable[[str], None]
     apply_metadata: Callable[[], None]
     open_tour: Callable[[], None]
+    move_up: Callable[[], None]
+    move_down: Callable[[], None]
+    duplicate_action: Callable[[], None]
+
+    def editor_commands(self) -> EditorCommands:
+        return EditorCommands(
+            update_delay=self.update_delay,
+            delete=self.delete_action,
+            move_up=self.move_up,
+            move_down=self.move_down,
+            duplicate=self.duplicate_action,
+        )
 
 
 @dataclass(frozen=True)
@@ -91,6 +104,7 @@ class UIWidgets:
     meta_notes: tk.Text | None = None
     meta_timestamps: ttk.Label | None = None
     tray_checkbox: ttk.Checkbutton | None = None
+    step_buttons: tuple[ttk.Button, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -119,7 +133,7 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
     stat_labels, status_label, tray_checkbox = _build_control_card(main, ctx)
     content = _build_content_frame(main)
     tree = _build_action_table(content, ctx)
-    selection_label = _build_editor(content, ctx)
+    editor = build_editor_card(content, ctx.translate, ctx.variables.selected_delay, ctx.callbacks.editor_commands())
     details = build_details_card(
         content,
         ctx.translate,
@@ -133,7 +147,7 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
         tree=tree,
         status_label=status_label,
         mode_label=mode_label,
-        selection_label=selection_label,
+        selection_label=editor.selection_label,
         record_status_value=record_label,
         monitor_value=monitor_label,
         human_status_value=human_label,
@@ -141,6 +155,7 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
         meta_notes=details.notes,
         meta_timestamps=details.timestamps,
         tray_checkbox=tray_checkbox,
+        step_buttons=editor.step_buttons,
     )
 
 
@@ -369,34 +384,8 @@ def _build_action_table(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Treeview:
     tree.grid(row=0, column=0, sticky="nsew")
     scrollbar.grid(row=0, column=1, sticky="ns")
     tree.bind("<<TreeviewSelect>>", ctx.callbacks.select_tree_row)
+    bind_step_shortcuts(tree, ctx.callbacks.editor_commands())
     return tree
-
-
-def _build_editor(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Label:
-    translate = ctx.translate
-    editor = ttk.Frame(parent, style="Card.TFrame", padding=14)
-    editor.grid(row=0, column=1, sticky="nsew")
-    editor.columnconfigure(0, weight=1)
-    ttk.Label(editor, text=translate("editor_title"), style="Section.TLabel").pack(anchor="w")
-    ttk.Label(editor, text=translate("editor_subtitle"), style="Muted.TLabel", wraplength=280).pack(
-        anchor="w", pady=(4, 14)
-    )
-    selection_label = ttk.Label(
-        editor, text=translate("selection_empty"), background=CARD_BG, foreground=TEXT, font=font(10, bold=True)
-    )
-    selection_label.pack(anchor="w")
-
-    form = ttk.Frame(editor, style="Card.TFrame")
-    form.pack(fill="x", pady=(16, 0))
-    ttk.Label(form, text=translate("delay_label"), background=CARD_BG).grid(row=0, column=0, sticky="w")
-    ttk.Entry(form, textvariable=ctx.variables.selected_delay, width=14).grid(row=1, column=0, sticky="w", pady=(6, 0))
-    ttk.Button(
-        editor, text=translate("btn_update_delay"), command=ctx.callbacks.update_delay, style="Secondary.TButton"
-    ).pack(anchor="w", pady=(12, 8))
-    ttk.Button(
-        editor, text=translate("btn_delete_action"), command=ctx.callbacks.delete_action, style="Danger.TButton"
-    ).pack(anchor="w")
-    return selection_label
 
 
 class SupportLink(NamedTuple):

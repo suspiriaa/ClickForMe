@@ -53,6 +53,9 @@ class RecordingCallbacks:
             open_link=lambda url: self.calls.append(("open_link", url)),
             apply_metadata=lambda: self.calls.append(("apply_metadata", None)),
             open_tour=lambda: self.calls.append(("open_tour", None)),
+            move_up=lambda: self.calls.append(("move_up", None)),
+            move_down=lambda: self.calls.append(("move_down", None)),
+            duplicate_action=lambda: self.calls.append(("duplicate_action", None)),
         )
 
 
@@ -333,3 +336,14 @@ def test_side_mouse_buttons_are_not_bound_to_scrolling_on_windows(built) -> None
     assert root.bind_all("<MouseWheel>")
     assert not root.bind_all("<Button-4>")
     assert not root.bind_all("<Button-5>")
+
+
+def test_step_buttons_call_their_commands(built) -> None:
+    root, widgets, _variables, recorder, _toggles = built
+    buttons = button_texts(root)
+
+    for key in ("btn_move_up", "btn_move_down", "btn_duplicate_action"):
+        buttons[f"<{key}>"].invoke()
+
+    assert recorder.calls == [("move_up", None), ("move_down", None), ("duplicate_action", None)]
+    assert len(widgets.step_buttons) == 3

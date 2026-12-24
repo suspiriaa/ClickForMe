@@ -152,6 +152,21 @@ class MainWindowView:
             return None
         return action_index_from_values(tree.item(selected[0], "values"))
 
+    def select_index(self, index: int) -> None:
+        """Select, focus and scroll to the row at ``index``."""
+        tree = self.widgets.tree
+        if tree is None:
+            return
+        items = tree.get_children()
+        if 0 <= index < len(items):
+            tree.selection_set(items[index])
+            tree.focus(items[index])
+            tree.see(items[index])
+
+    def set_step_editing_enabled(self, enabled: bool) -> None:
+        for button in self.widgets.step_buttons:
+            button.state(["!disabled"] if enabled else ["disabled"])
+
     def show_selection(self, action: RecordedAction) -> None:
         configure_widget(self.widgets.selection_label, text=build_selection_text(action, self.translate))
         self.variables.selected_delay.set(f"{action.delay:.2f}")
