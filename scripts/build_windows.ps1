@@ -67,7 +67,8 @@ if (-not $Python) {
 
 Push-Location $Root
 try {
-    $Version = (& $Python -c "import sys; sys.path.insert(0, 'src'); import clickforme; print(clickforme.__version__)").Trim()
+    # Wrapped in a string so StrictMode does not fail on .Trim() when nothing is printed.
+    $Version = "$(& $Python -c "import sys; sys.path.insert(0, 'src'); import clickforme; print(clickforme.__version__)")".Trim()
     if ($LASTEXITCODE -ne 0 -or -not $Version) { throw "Could not read clickforme.__version__ with $Python." }
     Write-Host "Building $AppName $Version with $Python"
 

@@ -106,7 +106,7 @@ back to defaults and logs a warning.
    `__version__`, builds on `windows-latest`, and creates a **draft** GitHub
    Release with the zip and its `.sha256` attached. It uses
    `docs/release-notes-<tag>.md` as the notes when that file exists, and
-   generated notes otherwise. Tags ending in `a1`, `b2`, `rc1` and so on are
+   generated notes otherwise. Tags like `v0.2.0a1`, `v0.2.0b2` or `v0.2.0rc1` are
    marked as pre-releases.
 6. Download the zip from the draft, test it on a clean Windows machine, and
    publish the draft.
