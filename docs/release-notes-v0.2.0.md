@@ -1,6 +1,6 @@
 # ClickForMe v0.2.0
 
-ClickForMe now comes as a Windows app you unzip and run, with no Python needed. It remembers your settings, keeps notes with each recording, saves playback presets, loads files dropped on its window, and speaks twelve languages.
+ClickForMe now comes as a Windows app you unzip and run, with no Python needed, plus first experimental builds for macOS and Linux. It remembers your settings, keeps notes with each recording, saves playback presets, loads files dropped on its window, and speaks twelve languages.
 
 ## Highlights
 
@@ -33,6 +33,19 @@ Get-FileHash .\ClickForMe-0.2.0-win64.zip -Algorithm SHA256
 **Where your data goes.** Settings, presets and logs are kept in `%APPDATA%\ClickForMe`, so they carry over when you unzip a newer version.
 
 **Portable mode.** Create an empty file named `ClickForMe.portable` next to `ClickForMe.exe`. ClickForMe then keeps its settings, presets and logs in that folder instead. The folder must be writable.
+
+## macOS and Linux (Experimental)
+
+This is the first release with macOS and Linux builds. They are built and smoke-tested automatically, but have had far less real-world use than the Windows build, and the tray icon and drag and drop are Windows-only for now. Reports are very welcome.
+
+**macOS 11 or newer, Apple silicon.** Download `ClickForMe-0.2.0-macos-arm64.zip`, unzip it and move `ClickForMe.app` to Applications. The app is not notarized, so the first launch needs an extra step:
+
+- macOS 14 and earlier: Control-click the app, choose **Open**, then **Open** again.
+- macOS 15 and later: open it once, then click **Open Anyway** in **System Settings → Privacy & Security**.
+
+Then allow **Accessibility** (to replay) and **Input Monitoring** (to record and to use the hotkeys) in **Privacy & Security**, and reopen the app.
+
+**Linux x86_64.** Download `ClickForMe-0.2.0-linux-x86_64.tar.gz`, unpack it with `tar -xzf`, and run `./ClickForMe/ClickForMe`. It needs an X11 session (Wayland blocks global input capture) and glibc 2.35 or newer, such as Ubuntu 22.04, Debian 12 or Fedora 36.
 
 ## Known Limitations
 

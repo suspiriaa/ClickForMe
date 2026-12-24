@@ -1,6 +1,6 @@
 """ClickForMe package."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "__version__",
@@ -9,26 +9,35 @@ __all__ = [
     "i18n",
     "input_backends",
     "locales",
+    "main",
     "models",
     "mouse_buttons",
-    "recorder",
     "player",
     "presets",
+    "recorder",
     "resources",
-    "serializer",
     "screen_utils",
+    "serializer",
     "settings",
     "tray",
+    "ui",
     "ui_actions",
     "ui_details_panel",
     "ui_dialogs",
+    "ui_edit_flow",
+    "ui_editor_panel",
+    "ui_file_flow",
     "ui_layout",
     "ui_metadata",
     "ui_onboarding",
     "ui_platform",
+    "ui_playback_flow",
     "ui_preferences",
+    "ui_presets",
     "ui_presets_panel",
+    "ui_recording_flow",
     "ui_selection",
+    "ui_session",
     "ui_settings",
     "ui_state",
     "ui_storage",
@@ -37,5 +46,4 @@ __all__ = [
     "ui_tray",
     "ui_tree",
     "ui_view",
-    "ui",
 ]

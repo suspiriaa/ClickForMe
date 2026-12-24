@@ -14,22 +14,19 @@ ClickForMe is a lightweight desktop utility for recording and replaying simple c
 - Resolution-aware and multi-monitor-aware playback
 - Optional human-like movement variation
 - Persistent settings with an opt-in portable mode
-- Playback presets with import and export (core module)
+- Playback presets with import and export
+- Step editing: move up, move down, and duplicate
+- Tray icon with minimize-to-tray, drag-and-drop loading, and a first-run quick tour (Windows)
 - Twelve UI languages, one translation module per language
-- Windows executable and portable zip built with PyInstaller
-- Tag-triggered release workflow with a packaged-app smoke test
+- Windows, macOS (experimental), and Linux (experimental) builds with PyInstaller
+- CI on Windows, macOS, and Linux, and a tag-triggered release workflow with a packaged-app smoke test
 - Rotating log file and crash logging for the packaged app
-- UI split into a controller, view, layout builders, and pure helper modules with automated tests
-
-## In Progress
-
-- Tray icon with minimize-to-tray, drag-and-drop loading, and the first-run quick tour: modules are done, UI wiring is in progress
-- Playback presets panel in the UI
-- macOS and Linux builds: cross-platform screen handling, a three-OS CI test matrix, and per-platform release archives
+- UI split into a composition root, per-flow controllers, a view, layout builders, and pure helper modules with automated tests
 
 ## Next Priorities
 
-- Run the release workflow on GitHub once as a dry run, then cut the first multi-platform release
+- Confirm the macOS build on real hardware, then make its release smoke test blocking
+- Tray icon and drag and drop on macOS and Linux
 - Native-speaker review for the Japanese, Chinese, Korean, and Polish translations and for the newer strings in every language
 - Refresh screenshots and demo GIFs for the new UI
 - Collect real vendor-mouse data with a raw input probe before deciding on vendor-specific button support (see [raw-input-spike.md](raw-input-spike.md))
@@ -38,8 +35,8 @@ ClickForMe is a lightweight desktop utility for recording and replaying simple c
 
 - Code signing for Windows and notarization for macOS
 - Wayland support on Linux, where global input capture is restricted
-- Per-step editing beyond delays, such as moving or duplicating actions
 - Playback speed multiplier
+- Multi-select editing in the action list
 
 ## Suggested Issue Ideas
 
@@ -47,5 +44,5 @@ ClickForMe is a lightweight desktop utility for recording and replaying simple c
 2. Refresh screenshots and demo GIFs
 3. Collect raw input data from vendor mice with extra side buttons
 4. Add a playback speed multiplier
-5. Add move up / move down / duplicate for recorded actions
+5. Test the macOS build and report what works
 6. Investigate Windows code signing options for an open-source project
