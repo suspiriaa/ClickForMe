@@ -302,3 +302,34 @@ def test_settings_path_and_default_load_save(frozen_exe: Path, tmp_path: Path, m
     save_settings(AppSettings(language="it"))
 
     assert load_settings() == AppSettings(language="it")
+
+
+# --- review follow-ups ---------------------------------------------------------
+
+
+def test_load_huge_integer_offset_clamps_and_keeps_other_fields(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text('{"language": "en", "random_offset": 1%s}' % ("0" * 400), encoding="utf-8")
+
+    assert load_settings(path) == AppSettings(language="en", random_offset=50.0)
+
+
+def test_save_huge_integer_offset_does_not_raise(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+
+    save_settings(AppSettings(random_offset=-(10**400)), path)  # type: ignore[arg-type]
+
+    assert load_settings(path).random_offset == 0.0
+
+
+def test_load_accepts_utf8_bom(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_bytes(b"\xef\xbb\xbf" + json.dumps({"language": "ru"}).encode("utf-8"))
+
+    assert load_settings(path).language == "ru"
+
+
+def test_load_rejects_non_ascii_digits_in_geometry(tmp_path: Path) -> None:
+    path = write_raw(tmp_path / "settings.json", {"window_geometry": "1\u0662\u0663x600"})
+
+    assert load_settings(path).window_geometry == ""

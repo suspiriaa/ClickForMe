@@ -42,7 +42,7 @@ RANDOM_OFFSET_MAX = 50.0
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 # Tk geometry: WIDTHxHEIGHT with an optional +X+Y offset (offsets may be negative).
-_GEOMETRY_RE = re.compile(r"^[1-9]\d{0,4}x[1-9]\d{0,4}(?:[+-]-?\d{1,6}[+-]-?\d{1,6})?$")
+_GEOMETRY_RE = re.compile(r"^[1-9]\d{0,4}x[1-9]\d{0,4}(?:[+-]-?\d{1,6}[+-]-?\d{1,6})?$", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -117,10 +117,11 @@ def _clean_flag(name: str, value: Any) -> bool:
 
 def _clean_random_offset(value: Any) -> float:
     is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
-    if not is_number or not math.isfinite(value):
+    if not is_number or (isinstance(value, float) and not math.isfinite(value)):
         _warn_invalid("random_offset", value, _DEFAULTS.random_offset)
         return _DEFAULTS.random_offset
-    return min(RANDOM_OFFSET_MAX, max(RANDOM_OFFSET_MIN, float(value)))
+    # Clamp before converting: float() overflows on integers past ~1e308.
+    return float(min(RANDOM_OFFSET_MAX, max(RANDOM_OFFSET_MIN, value)))
 
 
 def _clean_geometry(value: Any) -> str:
@@ -155,7 +156,8 @@ def _read_raw(path: Path) -> Mapping[str, Any] | None:
         if path.stat().st_size > MAX_SETTINGS_BYTES:
             logger.warning("Settings file %s is larger than %d bytes; ignoring it", path, MAX_SETTINGS_BYTES)
             return None
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        # utf-8-sig also accepts files saved with a BOM (Notepad, PowerShell 5.1).
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         logger.info("No settings file at %s; using defaults", path)
         return None
