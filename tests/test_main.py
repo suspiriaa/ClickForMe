@@ -5,6 +5,15 @@ from pathlib import Path
 import pytest
 
 from clickforme import main as main_module
+from clickforme.models import MonitorInfo
+
+MONITORS = [MonitorInfo("DISPLAY1", "DISPLAY1 / Primary", 0, 0, 1920, 1080, True)]
+
+
+@pytest.fixture(autouse=True)
+def fake_monitors(monkeypatch) -> list[MonitorInfo]:
+    monkeypatch.setattr(main_module.screen_utils, "list_monitors", lambda: MONITORS)
+    return MONITORS
 
 
 @pytest.fixture
@@ -13,6 +22,7 @@ def quiet_startup(monkeypatch, tmp_path: Path) -> list[str]:
     events: list[str] = []
     monkeypatch.setattr(main_module.app_logging, "configure_logging", lambda: events.append("logging") or tmp_path)
     monkeypatch.setattr(main_module.app_logging, "install_exception_hooks", lambda: events.append("hooks"))
+    monkeypatch.setattr(main_module.screen_utils, "enable_dpi_awareness", lambda: events.append("dpi"))
 
     class FakeApp:
         def __init__(self) -> None:
@@ -60,16 +70,18 @@ class FakeTray:
 
 @pytest.fixture
 def fake_tray(monkeypatch):
+    """A fake tray on Windows, the one platform where the self-test checks it."""
     FakeTray.start_result, FakeTray.registered = True, True
     FakeTray.quit_works, FakeTray.stop_works = True, True
     monkeypatch.setattr(main_module.tray, "TrayController", FakeTray)
+    monkeypatch.setattr(sys, "platform", "win32")
     return FakeTray
 
 
 def test_main_sets_up_logging_before_creating_the_ui(quiet_startup: list[str]) -> None:
     main_module.main([])
 
-    assert quiet_startup == ["logging", "hooks", "ui-created", "ui-run"]
+    assert quiet_startup == ["logging", "hooks", "dpi", "ui-created", "ui-run"]
 
 
 def test_self_test_passes_and_skips_the_ui(quiet_startup: list[str], fake_tray) -> None:
@@ -109,3 +121,40 @@ def test_self_test_fails_when_ui_cannot_be_imported(quiet_startup: list[str], fa
         main_module.main([main_module.SELF_TEST_FLAG])
 
     assert exit_info.value.code == 1
+
+
+@pytest.mark.parametrize("platform_name", ["darwin", "linux"])
+def test_self_test_skips_tray_off_windows(quiet_startup: list[str], fake_tray, monkeypatch, platform_name: str) -> None:
+    monkeypatch.setattr(sys, "platform", platform_name)
+    fake_tray.start_result = False  # the tray is unsupported there
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 0
+
+
+def test_self_test_still_requires_tray_on_windows(quiet_startup: list[str], fake_tray, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "win32")
+    fake_tray.start_result = False
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 1
+
+
+@pytest.mark.parametrize("broken", ["raises", "empty"])
+def test_self_test_fails_when_monitors_cannot_be_listed(quiet_startup, fake_tray, monkeypatch, broken: str) -> None:
+    def list_monitors():
+        if broken == "raises":
+            raise OSError("Can't connect to display")
+        return []
+
+    monkeypatch.setattr(main_module.screen_utils, "list_monitors", list_monitors)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 1
+

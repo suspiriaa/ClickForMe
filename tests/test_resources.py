@@ -37,3 +37,20 @@ def test_app_dir_is_source_root_when_not_frozen(monkeypatch) -> None:
     monkeypatch.delattr(sys, "frozen", raising=False)
 
     assert resources.app_dir() == resources.SOURCE_ROOT
+
+
+def test_app_dir_is_folder_holding_the_macos_app_bundle(monkeypatch, tmp_path: Path) -> None:
+    executable = tmp_path / "ClickForMe.app" / "Contents" / "MacOS" / "ClickForMe"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "executable", str(executable))
+
+    assert resources.app_dir() == tmp_path
+
+
+def test_app_dir_on_macos_outside_a_bundle_is_the_exe_folder(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "ClickForMe" / "ClickForMe"))
+
+    assert resources.app_dir() == tmp_path / "ClickForMe"

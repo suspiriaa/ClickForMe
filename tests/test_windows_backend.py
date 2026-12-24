@@ -5,6 +5,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+import pytest
+
+if sys.platform != "win32":
+    pytest.skip("the Windows backend needs Win32 ctypes", allow_module_level=True)
+
 from clickforme.input_backends.windows import (
     MSLLHOOKSTRUCT,
     POINT,

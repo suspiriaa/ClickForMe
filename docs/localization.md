@@ -49,6 +49,8 @@ These strings were machine-translated and have not been checked by a native spea
 
 When a native speaker has reviewed a language, update its row in the table and remove it from this list.
 
+**Suggesting a correction:** open an issue that names the language and quotes the current text and your wording, ideally with a screenshot. Alternatively, edit the value in `src/clickforme/locales/<code>.py` and open a pull request. Keep the key and any `{placeholders}` as they are.
+
 ## Adding a String
 
 1. Add the key and its English text to `en.py`. English is the source of truth for the key set.
