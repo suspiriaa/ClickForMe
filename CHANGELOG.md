@@ -11,7 +11,7 @@ The format is based on Keep a Changelog, adapted to match the current stage of t
 - Ready-to-run builds: a PyInstaller spec and `scripts/build_release.py` (with `scripts/build_windows.ps1` as a Windows wrapper) produce a Windows zip, a macOS `.app` zip and a Linux tar.gz, each with a `.sha256` checksum
 - Experimental macOS (Apple silicon) and Linux (X11) support: monitor detection through Quartz and RandR, and side-button replay on every platform
 - Release workflow: pushing a `v*` tag runs the tests, builds all three platforms, smoke-tests each build with `--self-test` and attaches the archives to a draft GitHub Release
-- CI runs the test suite on Windows, macOS and Linux
+- CI runs the test suite on Windows, macOS and Linux, with a coverage report on each (96% line and branch coverage on Windows)
 - `scripts/release_stats.py` reports release download counts per platform
 - Persistent settings for language, human-like clicks, random offset, loop mode, tray behaviour and window size/position
 - Portable mode: a `ClickForMe.portable` file next to the app (or `CLICKFORME_PORTABLE=1`) keeps settings, presets and logs beside it
@@ -34,6 +34,7 @@ The format is based on Keep a Changelog, adapted to match the current stage of t
 - Translations moved from one large catalog into one module per language under `clickforme/locales/`
 - UI fonts and mouse-wheel scrolling are chosen per platform; the Windows look is unchanged
 - The package version is now read from `clickforme.__version__`
+- Removed the Windows low-level side-button hook: it never installed on 64-bit Python, and side buttons were already recorded through pynput, which still handles them
 
 ### Fixed
 
