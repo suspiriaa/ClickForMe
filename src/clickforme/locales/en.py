@@ -147,4 +147,5 @@ STRINGS: dict[str, str] = {
     "onboarding_skip": "Skip",
     "onboarding_done": "Got it",
     "random_offset_invalid": "Random offset must be a number between 0 and 50.",
+    "btn_kreosus": "Kreosus",
 }

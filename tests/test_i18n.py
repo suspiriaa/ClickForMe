@@ -63,11 +63,13 @@ def test_placeholders_match_english(language: str) -> None:
     assert mismatches == {}
 
 
-FIXED_TOKEN_PATTERN = re.compile(r"ClickForMe|Click For Me|\.cfm\.json|\bF\d{1,2}\b")
+FIXED_TOKEN_PATTERN = re.compile(
+    r"ClickForMe|Click For Me|\.cfm\.json|\bF\d{1,2}\b|Kreosus|Patreon|Buy Me a Coffee|GitHub"
+)
 
 
 def _fixed_tokens(text: str) -> list[str]:
-    """Return the text that must survive translation unchanged: app name, file extension, hotkeys."""
+    """Return the text that must survive translation unchanged: app name, file extension, hotkeys, brands."""
     return sorted(FIXED_TOKEN_PATTERN.findall(text))
 
 

@@ -147,4 +147,5 @@ STRINGS: dict[str, str] = {
     "onboarding_skip": "Omitir",
     "onboarding_done": "Entendido",
     "random_offset_invalid": "La desviación aleatoria debe ser un número entre 0 y 50.",
+    "btn_kreosus": "Kreosus",
 }

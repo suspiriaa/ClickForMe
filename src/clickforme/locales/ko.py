@@ -147,4 +147,5 @@ STRINGS: dict[str, str] = {
     "onboarding_skip": "건너뛰기",
     "onboarding_done": "확인",
     "random_offset_invalid": "무작위 오차는 0에서 50 사이의 숫자여야 합니다.",
+    "btn_kreosus": "Kreosus",
 }

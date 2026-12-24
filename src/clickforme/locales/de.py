@@ -147,4 +147,5 @@ STRINGS: dict[str, str] = {
     "onboarding_skip": "Überspringen",
     "onboarding_done": "Verstanden",
     "random_offset_invalid": "Der zufällige Versatz muss eine Zahl zwischen 0 und 50 sein.",
+    "btn_kreosus": "Kreosus",
 }
