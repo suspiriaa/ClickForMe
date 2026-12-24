@@ -146,4 +146,5 @@ STRINGS: dict[str, str] = {
     "onboarding_next": "Dalej",
     "onboarding_skip": "Pomiń",
     "onboarding_done": "Rozumiem",
+    "random_offset_invalid": "Losowe przesunięcie musi być liczbą od 0 do 50.",
 }

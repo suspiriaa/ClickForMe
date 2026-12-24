@@ -146,4 +146,5 @@ STRINGS: dict[str, str] = {
     "onboarding_next": "İleri",
     "onboarding_skip": "Atla",
     "onboarding_done": "Anladım",
+    "random_offset_invalid": "Rastgele sapma 0 ile 50 arasında bir sayı olmalı.",
 }

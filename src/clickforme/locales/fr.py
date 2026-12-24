@@ -146,4 +146,5 @@ STRINGS: dict[str, str] = {
     "onboarding_next": "Suivant",
     "onboarding_skip": "Passer",
     "onboarding_done": "Compris",
+    "random_offset_invalid": "Le décalage aléatoire doit être un nombre compris entre 0 et 50.",
 }

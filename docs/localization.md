@@ -44,7 +44,7 @@ The app name (`ClickForMe`, `Click For Me`), the `.cfm.json` extension, and hotk
 These strings were machine-translated and have not been checked by a native speaker yet. Corrections are welcome as pull requests or issues.
 
 - **Japanese, Chinese, Korean, Polish:** the whole file.
-- **All non-English languages:** the keys from `settings_save_failed` to `onboarding_done` (settings, recording details, drag and drop, tray, and onboarding text), at the end of each file.
+- **All non-English languages:** the keys from `settings_save_failed` to `random_offset_invalid` (settings, recording details, drag and drop, tray, onboarding, and input validation text), at the end of each file.
 - **Character fixes from the locale split:** `scroll_direction_up`, `scroll_direction_down`, `keyboard_action_format`, `keyboard_hotkey_format`, `stat_input`, and `stat_input_idle` in Turkish; `keyboard_hotkey_format` in German; `stat_input_idle` in Spanish; `scroll_direction_up`, `scroll_direction_down`, `stat_input`, and `stat_input_idle` in French; `scroll_direction_down` in Italian; and `stat_input_detected` in Russian.
 
 When a native speaker has reviewed a language, update its row in the table and remove it from this list.
