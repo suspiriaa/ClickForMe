@@ -15,14 +15,13 @@ from pynput import keyboard
 from .app_logging import log_exception
 from .dragdrop import install_file_drop
 from .i18n import LANGUAGE_OPTIONS
-from .mouse_buttons import format_mouse_button_label
 from .screen_utils import (
     get_screen_size as detect_screen_size,
     get_virtual_bounds as detect_virtual_bounds,
     list_monitors as detect_monitors,
 )
 from .settings import is_portable_mode, load_settings, save_settings
-from .ui_actions import HOTKEY_BINDINGS, event_key_name
+from .ui_actions import HOTKEY_BINDINGS
 from .ui_edit_flow import ActionEditor
 from .ui_file_flow import RecordingFiles
 from .ui_layout import UICallbacks
@@ -30,6 +29,7 @@ from .ui_metadata import format_timestamps
 from .ui_onboarding import OnboardingDialog
 from .ui_playback_flow import PlaybackFlow
 from .ui_preferences import SettingsPersistence
+from .ui_presets import create_presets_controller
 from .ui_recording_flow import RecordingFlow
 from .ui_session import FlowContext, RecordingSession
 from .ui_settings import restore_geometry
@@ -73,6 +73,7 @@ class ClickForMeApp:
             self.root, self.ui_vars, settings, save=save_settings, on_error=self.report_settings_error
         )
         self.preferences.apply_to_ui()
+        self.presets = create_presets_controller(self.ui_vars, self.view, self.tr, is_busy=lambda: self.session.busy)
         self.tray = TrayManager(self.root, self.tr, on_toggle_playback=self.toggle_playback, on_quit=self.on_close)
         self.drop_handle = install_file_drop(self.root, self.files.on_files_dropped)
 
@@ -103,7 +104,6 @@ class ClickForMeApp:
             reset_details=self.files.reset_details,
             sync_labels=self.sync_monitor_labels,
             screen_size=self.get_screen_size,
-            on_input=self.handle_raw_mouse_input,
             primary_suffix=primary_suffix,
             unknown_monitor_label=self.tr("monitor_unknown"),
         )
@@ -135,8 +135,8 @@ class ClickForMeApp:
         )
 
     def bind_window_events(self) -> None:
-        self.root.bind_all("<KeyPress>", self.on_window_key_press)
-        self.root.bind_all("<KeyRelease>", self.on_window_key_release)
+        self.root.bind_all("<KeyPress>", self.capture.on_key_press)
+        self.root.bind_all("<KeyRelease>", self.capture.on_key_release)
         self.root.protocol("WM_DELETE_WINDOW", self.on_window_close)
         self.root.report_callback_exception = self.report_callback_exception
 
@@ -150,6 +150,7 @@ class ClickForMeApp:
             portable=self.portable,
             tray_supported=self.tray.available,
             drop_available=self.drop_handle is not None,
+            presets=self.presets,
         )
         self.view.show_timestamps(format_timestamps(self.session.metadata, self.tr))
         self.apply_mode_style()
@@ -192,20 +193,6 @@ class ClickForMeApp:
         session = self.session
         mode = resolve_mode(paused=self.playback.player.paused, playing=session.playing, recording=session.recording)
         self.view.set_mode(mode)
-
-    def handle_raw_mouse_input(self, raw_button: str) -> None:
-        button = format_mouse_button_label(raw_button, self.tr)
-        self.view.schedule(self.view.show_input_status, self.tr("stat_input_detected", button=button, raw=raw_button))
-
-    def on_window_key_press(self, event) -> None:
-        key_name = event_key_name(event)
-        if key_name:
-            self.capture.recorder.record_key_event(key_name)
-
-    def on_window_key_release(self, event) -> None:
-        key_name = event_key_name(event)
-        if key_name:
-            self.capture.recorder.release_key_event(key_name)
 
     def open_link(self, url: str) -> None:
         if not url:

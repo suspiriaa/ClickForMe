@@ -20,6 +20,7 @@ from .ui_actions import FILE_ACTION_SPECS, HOTKEY_HINTS, PRIMARY_ACTION_SPECS, p
 from .ui_details_panel import build_details_card
 from .ui_editor_panel import EditorCommands, bind_step_shortcuts, build_editor_card
 from .ui_platform import extra_wheel_events, wheel_scroll_units
+from .ui_presets_panel import PresetsController, build_presets_panel
 from .ui_settings import DEFAULT_LANGUAGE_OPTION, format_random_offset
 from .ui_state import human_status_key
 from .ui_theme import APP_BG, CARD_BG, HERO_SUBTEXT, HERO_TEXT, MUTED, SOFT_BG, TEXT, font
@@ -105,6 +106,7 @@ class UIWidgets:
     meta_timestamps: ttk.Label | None = None
     tray_checkbox: ttk.Checkbutton | None = None
     step_buttons: tuple[ttk.Button, ...] = ()
+    preset_apply_button: ttk.Button | None = None
 
 
 @dataclass(frozen=True)
@@ -118,6 +120,7 @@ class LayoutContext:
     portable: bool = False
     tray_supported: bool = False
     drop_available: bool = False
+    presets: PresetsController | None = None
 
 
 def configure_widget(widget: tk.Misc | None, **options: object) -> None:
@@ -141,6 +144,11 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
         tags_var=ctx.variables.meta_tags,
         on_apply=ctx.callbacks.apply_metadata,
     )
+    preset_apply_button = None
+    if ctx.presets is not None:
+        presets_panel = build_presets_panel(content, translate=ctx.translate, controller=ctx.presets)
+        presets_panel.card.grid(row=2, column=1, sticky="nsew", pady=(14, 0))
+        preset_apply_button = presets_panel.buttons["apply"]
     _build_info_panel(content, ctx)
     record_label, monitor_label, human_label, input_label = stat_labels
     return UIWidgets(
@@ -156,6 +164,7 @@ def build_main_window(root: tk.Tk, ctx: LayoutContext) -> UIWidgets:
         meta_timestamps=details.timestamps,
         tray_checkbox=tray_checkbox,
         step_buttons=editor.step_buttons,
+        preset_apply_button=preset_apply_button,
     )
 
 
@@ -359,7 +368,8 @@ def _build_content_frame(parent: ttk.Frame) -> ttk.Frame:
 
 def _build_action_table(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Treeview:
     table_wrap = ttk.Frame(parent, style="Card.TFrame", padding=14)
-    table_wrap.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=(0, 12))
+    # The table runs down beside the editor, details and presets cards.
+    table_wrap.grid(row=0, column=0, rowspan=3, sticky="nsew", padx=(0, 12))
     table_wrap.columnconfigure(0, weight=1)
     table_wrap.rowconfigure(2, weight=1)
     ttk.Label(table_wrap, text=ctx.translate("table_title"), style="Section.TLabel").pack(anchor="w")
@@ -412,7 +422,7 @@ def support_links(translate: Translate) -> list[SupportLink]:
 
 def _build_info_panel(parent: ttk.Frame, ctx: LayoutContext) -> None:
     info_panel = ttk.Frame(parent, style="Card.TFrame", padding=14)
-    info_panel.grid(row=2, column=0, columnspan=2, sticky="nsew", pady=(14, 0))
+    info_panel.grid(row=3, column=0, columnspan=2, sticky="nsew", pady=(14, 0))
     info_panel.columnconfigure(0, weight=1)
 
     tips = ttk.LabelFrame(info_panel, text=ctx.translate("tips_title"), padding=10)

@@ -57,8 +57,8 @@ class FlowContext:
         self.update_editing_state()
 
     def update_editing_state(self) -> None:
-        """Step reordering and duplication are only offered while nothing is running."""
-        self.view.set_step_editing_enabled(not self.session.busy)
+        """Step reordering, duplication and applying presets are only offered while nothing runs."""
+        self.view.set_editing_enabled(not self.session.busy)
 
     def refresh_summary(self) -> None:
         session = self.session

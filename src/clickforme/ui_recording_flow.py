@@ -6,8 +6,9 @@ import queue
 from collections.abc import Callable
 
 from .models import RecordedAction
-from .mouse_buttons import format_action_label
+from .mouse_buttons import format_action_label, format_mouse_button_label
 from .recorder import Recorder
+from .ui_actions import event_key_name
 from .ui_playback_flow import PlaybackFlow
 from .ui_selection import drain_action_queue
 from .ui_session import FlowContext
@@ -28,7 +29,6 @@ class RecordingFlow:
         reset_details: Callable[[], None],
         sync_labels: Callable[[], None],
         screen_size: Callable[[], tuple[int, int]],
-        on_input: Callable[[str], None],
         primary_suffix: str,
         unknown_monitor_label: str,
     ) -> None:
@@ -40,10 +40,28 @@ class RecordingFlow:
         self.pending: queue.Queue[object] = queue.Queue()
         self.recorder = Recorder(
             self.handle_recorded_action,
-            on_input=on_input,
+            on_input=self.handle_raw_input,
             monitor_unknown_label=unknown_monitor_label,
             primary_suffix=primary_suffix,
         )
+
+    def on_key_press(self, event: object) -> None:
+        """Window key events are recorded too (the recorder ignores them unless recording)."""
+        key_name = event_key_name(event)
+        if key_name:
+            self.recorder.record_key_event(key_name)
+
+    def on_key_release(self, event: object) -> None:
+        key_name = event_key_name(event)
+        if key_name:
+            self.recorder.release_key_event(key_name)
+
+    def handle_raw_input(self, raw_button: str) -> None:
+        """Show the last mouse button seen in the input card; called from the recorder thread."""
+        translate = self.ctx.translate
+        button = format_mouse_button_label(raw_button, translate)
+        text = translate("stat_input_detected", button=button, raw=raw_button)
+        self.ctx.view.schedule(self.ctx.view.show_input_status, text)
 
     def drain(self) -> bool:
         """Move waiting steps into the session; True if the table needs a redraw."""

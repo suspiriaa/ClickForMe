@@ -11,7 +11,17 @@ from tkinter import ttk
 
 import pytest
 
-from clickforme import ui, ui_file_flow, ui_playback_flow, ui_preferences, ui_recording_flow, ui_tray, ui_view
+from clickforme import (
+    ui,
+    ui_file_flow,
+    ui_playback_flow,
+    ui_preferences,
+    ui_presets,
+    ui_recording_flow,
+    ui_tray,
+    ui_view,
+)
+from clickforme.presets import make_preset
 from clickforme.models import MonitorInfo, RecordedAction, RecordingMetadata
 from clickforme.serializer import save_recording
 from clickforme.settings import AppSettings
@@ -21,6 +31,8 @@ from clickforme.ui_text import translate
 from clickforme.ui_theme import STATUS_ERROR, STATUS_OK
 
 REFRESH_WAIT_MS = ui.REFRESH_INTERVAL_MS * 2
+
+SAVED_PRESETS = (make_preset("Careful", human_enabled=False, random_offset=7.5, loop_enabled=False),)
 
 MONITORS = [
     MonitorInfo("DISPLAY1", "Display 1", 0, 0, 1920, 1080, True),
@@ -236,6 +248,7 @@ def make_app(monkeypatch: pytest.MonkeyPatch, capsys, dialogs, settings_store: F
     monkeypatch.setattr(ui, "install_file_drop", fake_install_file_drop)
     monkeypatch.setattr(ui, "OnboardingDialog", FakeOnboardingDialog)
     monkeypatch.setattr(ui, "ONBOARDING_DELAY_MS", 0)
+    monkeypatch.setattr(ui_presets, "load_presets", lambda: list(SAVED_PRESETS))
     monkeypatch.setattr(ui_playback_flow, "Player", FakePlayer)
     monkeypatch.setattr(ui_recording_flow, "Recorder", FakeRecorder)
     monkeypatch.setattr(ui.keyboard, "GlobalHotKeys", FakeHotKeys)
@@ -583,7 +596,7 @@ def test_human_toggle_updates_stat_card(app) -> None:
 
 
 def test_raw_mouse_input_updates_input_card(app) -> None:
-    app.handle_raw_mouse_input("x1")
+    app.capture.handle_raw_input("x1")
     pump(app)
 
     text = app.view.widgets.input_status_value.cget("text")
@@ -592,9 +605,9 @@ def test_raw_mouse_input_updates_input_card(app) -> None:
 
 
 def test_window_key_events_are_forwarded_to_recorder(app) -> None:
-    app.on_window_key_press(FakeKeyEvent("Return"))
-    app.on_window_key_release(FakeKeyEvent("", "a"))
-    app.on_window_key_press(FakeKeyEvent("", ""))
+    app.capture.on_key_press(FakeKeyEvent("Return"))
+    app.capture.on_key_release(FakeKeyEvent("", "a"))
+    app.capture.on_key_press(FakeKeyEvent("", ""))
 
     assert app.capture.recorder.key_events == [("press", "Return"), ("release", "a")]
 
@@ -1424,3 +1437,56 @@ def test_table_shortcuts_move_and_duplicate(app) -> None:
     tree.event_generate("<Alt-Down>")
     pump(app)
     assert delays(app) == [0.2, 0.1, 0.2, 0.3]
+
+
+# --- Playback presets ----------------------------------------------------------------------------
+
+
+def test_presets_card_sits_under_the_details_card(app) -> None:
+    labels = [widget for widget in iter_widgets(app.root) if isinstance(widget, ttk.Label)]
+    title = next(label for label in labels if str(label.cget("text")) == tr("preset_section_title"))
+    card = title.master
+
+    assert card.grid_info()["row"] == 2
+    assert card.grid_info()["column"] == 1
+    assert app.presets.names() == ["Careful"]
+
+
+def test_applying_a_preset_updates_the_window_and_settings(app, settings_store: FakeSettingsStore) -> None:
+    app.presets.select("Careful")
+
+    app.presets.apply_selected()
+    pump(app)
+
+    assert (app.ui_vars.human.get(), app.ui_vars.random_offset.get(), app.ui_vars.loop.get()) == (False, "7.5", False)
+    assert app.view.widgets.human_status_value.cget("text") == tr("stat_human_off")
+    assert app.ui_vars.status.get() == tr("preset_applied", name="Careful")
+    saved = settings_store.saved[-1]
+    assert (saved.human_enabled, saved.random_offset, saved.loop_enabled) == (False, 7.5, False)
+
+
+def test_presets_cannot_be_applied_during_playback(app) -> None:
+    app.files.replace_actions([make_action(0.5)])
+    app.presets.select("Careful")
+    app.toggle_playback()
+    pump(app)
+
+    assert app.view.widgets.preset_apply_button.instate(["disabled"])
+    assert app.presets.apply_selected() is False
+    assert app.ui_vars.human.get() is True
+
+    app.toggle_playback()
+    pump(app)
+    assert not app.view.widgets.preset_apply_button.instate(["disabled"])
+
+
+def test_language_change_keeps_the_preset_selection(app) -> None:
+    app.presets.select("Careful")
+
+    app.ui_vars.language.set("EN")
+    app.change_language()
+    pump(app)
+
+    labels = [str(widget.cget("text")) for widget in iter_widgets(app.root) if isinstance(widget, ttk.Label)]
+    assert tr("preset_section_title", "en") in labels
+    assert app.presets.selected_name == "Careful"

@@ -3,23 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 
 from .models import RecordedAction
 from .player import Player
 from .ui_layout import UIVariables
 from .ui_session import FlowContext
-from .ui_settings import format_random_offset, parse_random_offset
+from .ui_settings import parse_random_offset
 from .ui_state import MODE_READY, playback_jitter
-
-
-@dataclass(frozen=True)
-class PlaybackOptions:
-    """The playback settings shown in the window (what a preset stores)."""
-
-    loop: bool = True
-    human_like: bool = True
-    random_offset: float = 2.0
 
 
 class PlaybackFlow:
@@ -47,27 +37,6 @@ class PlaybackFlow:
             on_finished=self.handle_finished,
             primary_suffix=primary_suffix,
         )
-
-    def read_options(self) -> PlaybackOptions:
-        """Return the options in the window. Raises ``ValueError`` if the offset box is not valid."""
-        variables = self.variables
-        return PlaybackOptions(
-            loop=variables.loop.get(),
-            human_like=variables.human.get(),
-            random_offset=parse_random_offset(variables.random_offset.get()),
-        )
-
-    def apply_options(self, options: PlaybackOptions) -> None:
-        """Show ``options`` in the window, e.g. from a preset.
-
-        The variables are watched by ``SettingsPersistence``, so the new values
-        are saved to the settings file as well.
-        """
-        variables = self.variables
-        variables.loop.set(options.loop)
-        variables.human.set(options.human_like)
-        variables.random_offset.set(format_random_offset(options.random_offset))
-        self.ctx.view.show_human_status()
 
     def toggle(self) -> None:
         session = self.ctx.session
