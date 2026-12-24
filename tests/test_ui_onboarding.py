@@ -135,6 +135,34 @@ def test_existing_line_breaks_are_kept_and_a_too_long_word_overflows() -> None:
     assert wrap("abcdefgh ij", 4) == ["abcdefgh", "ij"]
 
 
+def test_empty_and_blank_text() -> None:
+    assert wrap("", 5) == [""]
+    assert wrap("   ", 5) == [""]
+    assert wrap("a  b", 10) == ["a  b"]
+    assert wrap("a  b", 1) == ["a", "b"]
+
+
+def test_no_break_space_keeps_its_neighbours_together() -> None:
+    lines = wrap("あいう F6\u00a0を押す", 5)
+    assert all(not line.startswith("を") for line in lines), lines
+    assert any("F6\u00a0を" in line for line in lines), lines
+
+
+def test_opening_brackets_never_end_a_line_and_ellipsis_never_starts_one() -> None:
+    for width in range(2, 9):
+        for line in wrap("あいう「えお」かき…くけ（こ）", width):
+            assert line[-1:] not in {"「", "（"} or len(line) == 1, (width, line)
+            assert line[:1] not in {"…", "」", "）"}, (width, line)
+
+
+@pytest.mark.parametrize("width", [4, 9, 16, 30])
+def test_wrapping_keeps_every_catalog_string_intact(width: int) -> None:
+    for language, catalog in LOCALE_CATALOGS.items():
+        for key, text in catalog.items():
+            wrapped = wrap_for_width(text, width, len)
+            assert "".join(wrapped.split()) == "".join(text.split()), (language, key)
+
+
 # --- OnboardingDialog (Tk) ------------------------------------------------------
 
 
@@ -258,6 +286,97 @@ def test_keyboard_navigation(tk_root: tk.Tk, tour, key: str, expected_step: int)
     assert dialog.steps.progress == (expected_step, 4)
 
 
+@pytest.mark.parametrize(("button", "expected"), [("skip_button", "skipped"), ("back_button", "back"), ("next_button", "next")])
+def test_return_activates_the_focused_button(tk_root: tk.Tk, tour, button: str, expected: str) -> None:
+    dialog, finished = tour
+    dialog.next()  # step 2, so Back is enabled
+    dialog.window.focus_force()
+    getattr(dialog, button).focus_set()
+    tk_root.update()
+    dialog.window.focus_get().event_generate("<Return>")
+    tk_root.update()
+    outcome = {"skipped": finished == [False], "back": dialog.steps.progress == (1, 4), "next": dialog.steps.progress == (3, 4)}
+    assert outcome[expected], (finished, dialog.steps)
+
+
+def test_focus_leaves_back_when_it_becomes_disabled(tk_root: tk.Tk, tour) -> None:
+    dialog, _finished = tour
+    dialog.next()
+    dialog.window.focus_force()
+    dialog.back_button.focus_set()
+    tk_root.update()
+    dialog.back_button.invoke()
+    tk_root.update()
+    assert dialog.back_button.instate(["disabled"])
+    assert dialog.window.focus_get() is dialog.next_button
+
+
+def test_dialog_is_visible_when_the_main_window_is_hidden(tk_root: tk.Tk) -> None:
+    tk_root.withdraw()
+    tk_root.update()
+    dialog = OnboardingDialog(tk_root, fake_translate, lambda _completed: None)
+    tk_root.update()
+    assert dialog.window.winfo_viewable()
+    assert dialog.window.winfo_width() > 100
+    dialog.skip()
+
+
+def test_destroying_the_parent_closes_the_tour_without_reporting(capsys) -> None:
+    try:
+        with capsys.disabled():
+            root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+    finished: list[bool] = []
+    dialog = OnboardingDialog(root, fake_translate, finished.append)
+    root.update()
+    root.destroy()
+    assert not dialog.is_open
+    dialog.skip()
+    dialog.next()
+    assert finished == []
+
+
+def test_window_is_gone_when_on_finish_runs(tk_root: tk.Tk) -> None:
+    seen: list[bool] = []
+    dialog: OnboardingDialog | None = None
+
+    def on_finish(_completed: bool) -> None:
+        seen.append(bool(dialog.window.winfo_exists()))
+
+    dialog = OnboardingDialog(tk_root, fake_translate, on_finish)
+    dialog.skip()
+    assert seen == [False]
+
+
+def test_a_failing_translation_leaves_no_window_behind(tk_root: tk.Tk) -> None:
+    def broken_translate(key: str, **_kwargs: object) -> str:
+        raise KeyError(key)
+
+    with pytest.raises(KeyError):
+        OnboardingDialog(tk_root, broken_translate, lambda _completed: None)
+    tk_root.update()
+    assert [child for child in tk_root.winfo_children() if isinstance(child, tk.Toplevel)] == []
+
+
+def test_language_change_keeps_the_window_steady(tk_root: tk.Tk) -> None:
+    language = ["en"]
+
+    def translate(key: str, **kwargs: object) -> str:
+        return LOCALE_CATALOGS[language[0]][key].format(**kwargs)
+
+    dialog = OnboardingDialog(tk_root, translate, lambda _completed: None)
+    language[0] = "de"
+    dialog.refresh_texts()
+    widths = set()
+    for _ in ONBOARDING_STEP_KEYS:
+        tk_root.update()
+        widths.add(dialog.window.winfo_width())
+        dialog.next()
+    assert len(widths) == 1, widths
+    dialog.skip()
+
+
 def test_closing_the_window_counts_as_skip(tk_root: tk.Tk, tour) -> None:
     dialog, finished = tour
     tk_root.tk.call(dialog.window.protocol("WM_DELETE_WINDOW"))
@@ -305,11 +424,13 @@ def test_every_step_fits_cleanly_in_every_language(tk_root: tk.Tk, language: str
     body_font = tkfont.Font(root=tk_root, font=dialog.body_label.cget("font"))
     button_font = tkfont.Font(root=tk_root, font=ttk.Style(tk_root).lookup("Primary.TButton", "font"))
     widths = set()
-    for step_key in ONBOARDING_STEP_KEYS:
+    for _ in ONBOARDING_STEP_KEYS:
         tk_root.update()
         widths.add(dialog.window.winfo_width())
         body = texts(dialog)["body"]
-        assert without_whitespace(body) == without_whitespace(catalog[step_key])
+        # Read the step from the dialog: these windows take focus, so a stray real key press
+        # while the suite runs could move the tour on by itself.
+        assert without_whitespace(body) == without_whitespace(catalog[dialog.steps.current_key])
         for line in body.split("\n"):
             assert body_font.measure(line) <= TEXT_WRAP_PIXELS, line
             assert line[:1] not in {"、", "。", "，"}, line

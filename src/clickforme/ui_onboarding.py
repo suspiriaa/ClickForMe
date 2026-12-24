@@ -80,28 +80,40 @@ class Box:
 # Characters a line may break after or before: kana, CJK ideographs, CJK and fullwidth punctuation.
 _BREAK_ANYWHERE = re.compile(r"[\u3000-\u303f\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]")
 # Characters that must not start a line; they stick to the unit before them.
-_NO_LINE_START = frozenset("、。，．：；！？）」』】〉》”’ーぁぃぅぇぉっゃゅょァィゥェォッャュョ,.:;!?)")
+_NO_LINE_START = frozenset("、。，．：；！？）」』】〉》”’…‥ーぁぃぅぇぉっゃゅょァィゥェォッャュョ,.:;!?)")
+# Characters that must not end a line; they stick to the unit after them.
+_NO_LINE_END = frozenset("「『（【〈《“‘(")
+_NO_BREAK_SPACES = frozenset("\u00a0\u2007\u202f\u2060")
 
 
 def _wrap_units(paragraph: str) -> list[str]:
     """Split text into pieces a line may break between.
 
-    A space, a single CJK character, or a run of other characters (a word in
-    Latin, Cyrillic or Hangul script, or a token such as ``F10`` or
-    ``.cfm.json``). Closing punctuation is attached to the piece before it.
+    A piece is a breaking space, a single CJK character, or a run of other
+    characters (a word in Latin, Cyrillic or Hangul script, or a token such
+    as ``F10`` or ``.cfm.json``). Closing punctuation joins the piece before
+    it; an opening bracket or a no-break space joins the piece after it.
     """
     units: list[str] = []
+    glue_next = False
     for character in paragraph:
         previous = units[-1] if units else ""
-        if character in _NO_LINE_START and previous and not previous.isspace():
+        if previous and (glue_next or previous[-1] in _NO_BREAK_SPACES):
             units[-1] = previous + character
-        elif character.isspace() or _BREAK_ANYWHERE.match(character):
+        elif character in _NO_LINE_START and previous and not previous[-1].isspace():
+            units[-1] = previous + character
+        elif _is_breaking_space(character) or _BREAK_ANYWHERE.match(character):
             units.append(character)
-        elif previous and not previous.isspace() and not _BREAK_ANYWHERE.match(previous[-1]):
+        elif previous and not previous[-1].isspace() and not _BREAK_ANYWHERE.match(previous[-1]):
             units[-1] = previous + character
         else:
             units.append(character)
+        glue_next = character in _NO_LINE_END
     return units
+
+
+def _is_breaking_space(character: str) -> bool:
+    return character.isspace() and character not in _NO_BREAK_SPACES
 
 
 def wrap_for_width(text: str, max_width: int, measure: Callable[[str], int]) -> str:
@@ -147,7 +159,12 @@ class OnboardingDialog:
     ``translate(key, **kwargs)`` gives UI text. ``on_finish(completed)`` is
     called once, after the window is closed: ``True`` from the last step's
     button, ``False`` from Skip, Escape or the window's close button. It is
-    not called if the parent is destroyed first.
+    not called if the parent is destroyed first; :attr:`is_open` turns False
+    either way.
+
+    The dialog stays above the main window while that window is visible. If
+    the main window is hidden (for example in the tray), it opens as a
+    normal window centered on the screen.
     """
 
     def __init__(
@@ -165,14 +182,24 @@ class OnboardingDialog:
 
         owner = parent.winfo_toplevel()
         self.window = tk.Toplevel(owner)
+        try:
+            self._open(owner)
+        except BaseException:
+            self._finished = True
+            self.window.destroy()
+            raise
+
+    def _open(self, owner: tk.Misc) -> None:
         self.window.withdraw()
         self.window.configure(background=CARD_BG)
         self.window.resizable(False, False)
-        self.window.transient(owner)
+        if owner.winfo_viewable():
+            # A transient window is hidden together with a hidden owner.
+            self.window.transient(owner)
         self._build()
         self._bind_keys()
         self.window.protocol("WM_DELETE_WINDOW", self.skip)
-        self._reserve_body_space()
+        self.window.bind("<Destroy>", self._on_destroy, add="+")
         self.refresh_texts()
         self._place_over(owner)
         self.window.deiconify()
@@ -194,22 +221,30 @@ class OnboardingDialog:
             self._finish(completed=True)
             return
         self._steps = self._steps.next()
-        self.refresh_texts()
+        self._render()
 
     def back(self) -> None:
         if self._finished:
             return
         self._steps = self._steps.back()
-        self.refresh_texts()
+        self._render()
 
     def skip(self) -> None:
         """Close the tour without completing it."""
         self._finish(completed=False)
 
     def refresh_texts(self) -> None:
-        """Redraw every text through ``translate``, for example after a language change."""
+        """Redraw every text through ``translate``, for example after a language change.
+
+        The space reserved for the step text is measured again, so the window
+        keeps a steady size in the new language too.
+        """
         if self._finished:
             return
+        self._reserve_body_space()
+        self._render()
+
+    def _render(self) -> None:
         current, total = self._steps.progress
         title = self._translate("onboarding_title")
         self.window.title(title)
@@ -217,7 +252,12 @@ class OnboardingDialog:
         self.counter_label.configure(text=self._translate("onboarding_step_counter", current=current, total=total))
         self.body_label.configure(text=self._wrapped_step_text(self._steps.current_key))
         self.back_button.configure(text=self._translate("onboarding_back"))
-        self.back_button.state(["disabled"] if self._steps.is_first else ["!disabled"])
+        if self._steps.is_first:
+            if self.window.focus_get() is self.back_button:
+                self.next_button.focus_set()
+            self.back_button.state(["disabled"])
+        else:
+            self.back_button.state(["!disabled"])
         self.skip_button.configure(text=self._translate("onboarding_skip"))
         next_text = self._translate("onboarding_done" if self._steps.is_last else "onboarding_next")
         # A negative width is a minimum, so the label is never clipped; sizing it for the
@@ -256,9 +296,23 @@ class OnboardingDialog:
 
     def _bind_keys(self) -> None:
         self.window.bind("<Escape>", lambda _event: self.skip())
-        self.window.bind("<Return>", lambda _event: self.next())
+        self.window.bind("<Return>", self._on_return)
         self.window.bind("<Right>", lambda _event: self.next())
         self.window.bind("<Left>", lambda _event: self.back())
+
+    def _on_return(self, _event: tk.Event) -> str:
+        """Enter presses the focused button, as on a dialog; anywhere else it means Next."""
+        focused = self.window.focus_get()
+        if focused in (self.skip_button, self.back_button, self.next_button):
+            focused.invoke()
+        else:
+            self.next()
+        return "break"
+
+    def _on_destroy(self, event: tk.Event) -> None:
+        # Child widgets share the toplevel's bindings; only the window itself counts.
+        if str(event.widget) == str(self.window):
+            self._finished = True
 
     def _width_in_characters(self, *texts: str) -> int:
         """Width of the widest text in average-character units ("0"), as ttk's width option counts.
