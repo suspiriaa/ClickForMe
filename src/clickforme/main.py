@@ -1,8 +1,8 @@
 """Application entry point for packaged or source-based execution.
 
-``ClickForMe.exe --self-test`` checks a build without user input: it imports
-the UI modules, shows the tray icon, triggers its Quit item, and exits with 0
-on success or 1 on failure. Details go to the log file.
+``ClickForMe --self-test`` checks a build without user input: it imports the
+UI modules, lists the monitors, and on Windows shows the tray icon and triggers
+its Quit item. It exits with 0 on success or 1 on failure; details go to the log.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
 
 def run_self_test() -> int:
-    """Return 0 when the UI imports and the tray icon starts, quits and stops."""
+    """Return 0 when the UI imports, monitors are found, and (on Windows) the tray works."""
     failures: list[str] = []
     try:
         importlib.import_module("clickforme.ui")
@@ -52,12 +52,26 @@ def run_self_test() -> int:
     if not resources.APP_LOGO_PATH.is_file():
         logger.warning("Self-test: %s is missing", resources.APP_LOGO_PATH)
 
+    failures.extend(_check_monitors())
     failures.extend(_check_tray())
     if failures:
         logger.error("Self-test failed: %s", ", ".join(failures))
         return 1
     logger.info("Self-test passed")
     return 0
+
+
+def _check_monitors() -> list[str]:
+    try:
+        monitors = screen_utils.list_monitors()
+    except Exception:
+        logger.exception("Self-test: listing monitors failed")
+        return ["monitors"]
+    logger.info(
+        "Self-test: monitors: %s",
+        "; ".join(f"{m.label} {m.width}x{m.height} at {m.left},{m.top}" for m in monitors) or "none",
+    )
+    return [] if monitors else ["monitors"]
 
 
 def _check_tray() -> list[str]:

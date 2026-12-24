@@ -5,6 +5,15 @@ from pathlib import Path
 import pytest
 
 from clickforme import main as main_module
+from clickforme.models import MonitorInfo
+
+MONITORS = [MonitorInfo("DISPLAY1", "DISPLAY1 / Primary", 0, 0, 1920, 1080, True)]
+
+
+@pytest.fixture(autouse=True)
+def fake_monitors(monkeypatch) -> list[MonitorInfo]:
+    monkeypatch.setattr(main_module.screen_utils, "list_monitors", lambda: MONITORS)
+    return MONITORS
 
 
 @pytest.fixture
@@ -133,3 +142,19 @@ def test_self_test_still_requires_tray_on_windows(quiet_startup: list[str], fake
         main_module.main([main_module.SELF_TEST_FLAG])
 
     assert exit_info.value.code == 1
+
+
+@pytest.mark.parametrize("broken", ["raises", "empty"])
+def test_self_test_fails_when_monitors_cannot_be_listed(quiet_startup, fake_tray, monkeypatch, broken: str) -> None:
+    def list_monitors():
+        if broken == "raises":
+            raise OSError("Can't connect to display")
+        return []
+
+    monkeypatch.setattr(main_module.screen_utils, "list_monitors", list_monitors)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 1
+
