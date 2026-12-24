@@ -32,3 +32,18 @@ class RecordedAction:
     key_name: str = ""
     scroll_dx: int = 0
     scroll_dy: int = 0
+
+
+@dataclass(frozen=True)
+class RecordingMetadata:
+    """User-facing details stored with a recording (file format version 2).
+
+    Timestamps are ISO-8601 in UTC with a ``Z`` suffix, for example
+    ``"2026-12-24T10:15:30Z"``; an empty string means "not set".
+    """
+
+    title: str = ""
+    notes: str = ""
+    tags: tuple[str, ...] = ()
+    created_at: str = ""
+    updated_at: str = ""
