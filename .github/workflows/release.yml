@@ -1,0 +1,113 @@
+name: Release
+
+# Pushing a v* tag builds the Windows app and attaches the portable zip to a
+# draft GitHub Release. Running it by hand (workflow_dispatch) only builds and
+# uploads the zip as a workflow artifact, as a dry run.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install project with test and build extras
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,build]"
+
+      - name: Check tag matches package version
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = (python -c "import clickforme; print(clickforme.__version__)").Trim()
+          if ("v$version" -ne $env:TAG) {
+            Write-Host "::error::Tag $env:TAG does not match clickforme.__version__ ($version)."
+            exit 1
+          }
+
+      - name: Run pytest
+        run: python -m pytest -q
+
+      - name: Build app and portable zip
+        shell: pwsh
+        run: ./scripts/build_windows.ps1 -Python python -SkipTests
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: |
+            dist/ClickForMe-*-win64.zip
+            dist/ClickForMe-*-win64.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-build
+          path: dist
+
+      - name: Create draft release or update its assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(dist/ClickForMe-*-win64.zip dist/ClickForMe-*-win64.zip.sha256)
+          if [ "${#assets[@]}" -ne 2 ]; then
+            echo "::error::Expected a zip and its .sha256, found: ${assets[*]:-nothing}"
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            exit 0
+          fi
+
+          args=(--draft --verify-tag --title "ClickForMe $TAG")
+          notes="docs/release-notes-$TAG.md"
+          if [ -f "$notes" ]; then
+            args+=(--notes-file "$notes")
+          else
+            args+=(--generate-notes)
+          fi
+          if [[ "$TAG" =~ (a|b|rc)[0-9]*$ ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "$TAG" "${assets[@]}" "${args[@]}"
