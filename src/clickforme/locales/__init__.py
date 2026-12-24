@@ -6,7 +6,7 @@ modules (not JSON) so PyInstaller bundles them through normal static imports.
 
 from __future__ import annotations
 
-from . import de, en, es, fr, it, pt, ru, tr
+from . import de, en, es, fr, it, ja, ko, pl, pt, ru, tr, zh
 
 LOCALE_CATALOGS: dict[str, dict[str, str]] = {
     "tr": tr.STRINGS,
@@ -17,4 +17,8 @@ LOCALE_CATALOGS: dict[str, dict[str, str]] = {
     "fr": fr.STRINGS,
     "it": it.STRINGS,
     "pt": pt.STRINGS,
+    "ja": ja.STRINGS,
+    "zh": zh.STRINGS,
+    "ko": ko.STRINGS,
+    "pl": pl.STRINGS,
 }

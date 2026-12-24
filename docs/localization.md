@@ -17,20 +17,37 @@ Translations should use the natural writing system of each language.
 
 - Turkish should use native Turkish characters (`ç ğ ı İ ö ş ü`) consistently and avoid ASCII fallbacks or transliteration
 - Russian should use Cyrillic text, not transliteration
-- French, Italian, German, Spanish, and Portuguese should keep their native accented characters where appropriate
+- French, Italian, German, Spanish, Portuguese, and Polish should keep their native accented characters where appropriate
+- Japanese, Chinese, and Korean should put a space after hotkeys such as `F6` (`F6 で`, `按 F6 开始`, `F6 키로`) so the hotkey stays a separate token
+
+The app name (`ClickForMe`, `Click For Me`), the `.cfm.json` extension, and hotkeys (`F6` to `F10`) are never translated. The tests check this.
 
 ## Current Languages
 
-| Label | Code | File |
-| --- | --- | --- |
-| `TR` | `tr` | [tr.py](../src/clickforme/locales/tr.py) |
-| `EN` | `en` | [en.py](../src/clickforme/locales/en.py) (source and fallback) |
-| `DE` | `de` | [de.py](../src/clickforme/locales/de.py) |
-| `ES` | `es` | [es.py](../src/clickforme/locales/es.py) |
-| `RU` | `ru` | [ru.py](../src/clickforme/locales/ru.py) |
-| `FR` | `fr` | [fr.py](../src/clickforme/locales/fr.py) |
-| `IT` | `it` | [it.py](../src/clickforme/locales/it.py) |
-| `PT` | `pt` | [pt.py](../src/clickforme/locales/pt.py) |
+| Label | Code | File | Status |
+| --- | --- | --- | --- |
+| `TR` | `tr` | [tr.py](../src/clickforme/locales/tr.py) | Shipped since v0.1.0; newer strings listed below |
+| `EN` | `en` | [en.py](../src/clickforme/locales/en.py) | Source and fallback |
+| `DE` | `de` | [de.py](../src/clickforme/locales/de.py) | Shipped since v0.1.0; newer strings listed below |
+| `ES` | `es` | [es.py](../src/clickforme/locales/es.py) | Shipped since v0.1.0; newer strings listed below |
+| `RU` | `ru` | [ru.py](../src/clickforme/locales/ru.py) | Shipped since v0.1.0; newer strings listed below |
+| `FR` | `fr` | [fr.py](../src/clickforme/locales/fr.py) | Shipped since v0.1.0; newer strings listed below |
+| `IT` | `it` | [it.py](../src/clickforme/locales/it.py) | Shipped since v0.1.0; newer strings listed below |
+| `PT` | `pt` | [pt.py](../src/clickforme/locales/pt.py) | Shipped since v0.1.0; newer strings listed below |
+| `JA` | `ja` | [ja.py](../src/clickforme/locales/ja.py) | Machine translation, needs native review |
+| `ZH` | `zh` | [zh.py](../src/clickforme/locales/zh.py) (Simplified Chinese) | Machine translation, needs native review |
+| `KO` | `ko` | [ko.py](../src/clickforme/locales/ko.py) | Machine translation, needs native review |
+| `PL` | `pl` | [pl.py](../src/clickforme/locales/pl.py) | Machine translation, needs native review |
+
+### Waiting for Native Review
+
+These strings were machine-translated and have not been checked by a native speaker yet. Corrections are welcome as pull requests or issues.
+
+- **Japanese, Chinese, Korean, Polish:** the whole file.
+- **All non-English languages:** the keys from `settings_save_failed` to `random_offset_invalid` (settings, recording details, drag and drop, tray, onboarding, and input validation text), at the end of each file.
+- **Character fixes from the locale split:** `scroll_direction_up`, `scroll_direction_down`, `keyboard_action_format`, `keyboard_hotkey_format`, `stat_input`, and `stat_input_idle` in Turkish; `keyboard_hotkey_format` in German; `stat_input_idle` in Spanish; `scroll_direction_up`, `scroll_direction_down`, `stat_input`, and `stat_input_idle` in French; `scroll_direction_down` in Italian; and `stat_input_detected` in Russian.
+
+When a native speaker has reviewed a language, update its row in the table and remove it from this list.
 
 ## Adding a String
 

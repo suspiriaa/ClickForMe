@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import string
 from pathlib import Path
 
@@ -58,6 +59,24 @@ def test_placeholders_match_english(language: str) -> None:
         key: (sorted(_placeholders(text)), sorted(_placeholders(ENGLISH[key])))
         for key, text in LOCALE_CATALOGS[language].items()
         if _placeholders(text) != _placeholders(ENGLISH[key])
+    }
+    assert mismatches == {}
+
+
+FIXED_TOKEN_PATTERN = re.compile(r"ClickForMe|Click For Me|\.cfm\.json|\bF\d{1,2}\b")
+
+
+def _fixed_tokens(text: str) -> list[str]:
+    """Return the text that must survive translation unchanged: app name, file extension, hotkeys."""
+    return sorted(FIXED_TOKEN_PATTERN.findall(text))
+
+
+@pytest.mark.parametrize("language", NON_ENGLISH)
+def test_app_name_extension_and_hotkeys_are_not_translated(language: str) -> None:
+    mismatches = {
+        key: (_fixed_tokens(text), _fixed_tokens(ENGLISH[key]))
+        for key, text in LOCALE_CATALOGS[language].items()
+        if _fixed_tokens(text) != _fixed_tokens(ENGLISH[key])
     }
     assert mismatches == {}
 

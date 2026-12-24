@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import sys
 import tempfile
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -10,6 +13,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from clickforme import serializer as serializer_module
 from clickforme.models import RecordedAction, RecordingMetadata
 from clickforme.serializer import (
     MAX_NOTES_LENGTH,
@@ -320,6 +324,223 @@ def test_unencodable_action_text_leaves_an_existing_file_untouched() -> None:
         with pytest.raises(UnicodeEncodeError):
             save_recording(recording_path, [broken])
         assert recording_path.read_bytes() == b"ORIGINAL"
+
+
+@pytest.mark.parametrize("failing_call", ["fsync", "replace"])
+def test_failure_during_atomic_write_keeps_original_and_cleans_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failing_call: str
+) -> None:
+    recording_path = tmp_path / "keep.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise OSError(f"simulated {failing_call} failure")
+
+    monkeypatch.setattr(serializer_module.os, failing_call, fail)
+    with pytest.raises(OSError, match=f"simulated {failing_call} failure"):
+        save_recording(recording_path, [sample_action()])
+
+    assert recording_path.read_bytes() == b"ORIGINAL"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["keep.cfm.json"]
+
+
+def test_atomic_write_replaces_content_and_leaves_no_temp_files(tmp_path: Path) -> None:
+    recording_path = tmp_path / "rewrite.cfm.json"
+    recording_path.write_bytes(b"OLD CONTENT")
+    save_recording(recording_path, [sample_action()], language="it")
+
+    actions, metadata = load_recording_with_metadata(recording_path)
+    assert len(actions) == 1
+    assert metadata["language"] == "it"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["rewrite.cfm.json"]
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root can write read-only files")
+def test_read_only_file_is_refused_and_left_untouched(tmp_path: Path) -> None:
+    recording_path = tmp_path / "locked.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+    recording_path.chmod(stat.S_IREAD)
+    try:
+        with pytest.raises(PermissionError, match="not writable"):
+            save_recording(recording_path, [sample_action()])
+        assert recording_path.read_bytes() == b"ORIGINAL"
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["locked.cfm.json"]
+    finally:
+        recording_path.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_cleanup_failure_is_reported_without_hiding_the_original_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording_path = tmp_path / "keep.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+
+    def fail_replace(*_args: object) -> None:
+        raise OSError("simulated replace failure")
+
+    def fail_unlink(self: Path, missing_ok: bool = False) -> None:
+        raise OSError("simulated unlink failure")
+
+    monkeypatch.setattr(serializer_module.os, "replace", fail_replace)
+    monkeypatch.setattr(Path, "unlink", fail_unlink)
+    with pytest.raises(OSError, match="simulated replace failure") as raised:
+        save_recording(recording_path, [sample_action()])
+    monkeypatch.undo()
+
+    assert any("Could not remove temporary file" in note for note in raised.value.__notes__)
+    assert recording_path.read_bytes() == b"ORIGINAL"
+    leftovers = [path.name for path in tmp_path.iterdir() if path.name != "keep.cfm.json"]
+    assert len(leftovers) == 1 and leftovers[0] in raised.value.__notes__[0]
+
+
+def test_temp_file_is_short_and_next_to_the_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recording_path = tmp_path / ("long-name-" * 6 + ".cfm.json")
+    real_replace = os.replace
+    calls: list[tuple[Path, Path]] = []
+
+    def recording_replace(source: object, destination: object) -> None:
+        calls.append((Path(source), Path(destination)))
+        real_replace(source, destination)
+
+    monkeypatch.setattr(serializer_module.os, "replace", recording_replace)
+    save_recording(recording_path, [sample_action()])
+
+    [(source, destination)] = calls
+    assert destination == recording_path
+    assert source.parent == recording_path.parent
+    assert source.name.startswith(".cfm-") and source.name.endswith(".tmp")
+    assert len(source.name) <= 20
+
+
+def test_replace_is_retried_while_the_target_is_locked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recording_path = tmp_path / "busy.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+    real_replace = os.replace
+    failures_left = [2]
+    sleeps: list[float] = []
+
+    def flaky_replace(source: object, destination: object) -> None:
+        if failures_left[0]:
+            failures_left[0] -= 1
+            raise PermissionError(13, "The process cannot access the file")
+        real_replace(source, destination)
+
+    monkeypatch.setattr(serializer_module.os, "replace", flaky_replace)
+    monkeypatch.setattr(serializer_module.time, "sleep", sleeps.append)
+    save_recording(recording_path, [sample_action()], language="ko")
+
+    assert len(sleeps) == 2
+    _actions, metadata = load_recording_with_metadata(recording_path)
+    assert metadata["language"] == "ko"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["busy.cfm.json"]
+
+
+def test_replace_gives_up_with_a_hint_when_the_target_stays_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    recording_path = tmp_path / "busy.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+    attempts: list[object] = []
+
+    def locked_replace(source: object, _destination: object) -> None:
+        attempts.append(source)
+        raise PermissionError(13, "The process cannot access the file")
+
+    monkeypatch.setattr(serializer_module.os, "replace", locked_replace)
+    monkeypatch.setattr(serializer_module.time, "sleep", lambda _seconds: None)
+    with pytest.raises(PermissionError) as raised:
+        save_recording(recording_path, [sample_action()])
+
+    assert len(attempts) == serializer_module.REPLACE_ATTEMPTS
+    assert any("open in another program" in note for note in raised.value.__notes__)
+    assert recording_path.read_bytes() == b"ORIGINAL"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["busy.cfm.json"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="open handles only block replacing files on Windows")
+def test_save_succeeds_once_another_reader_releases_the_file(tmp_path: Path) -> None:
+    recording_path = tmp_path / "shared.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+    reader = open(recording_path, "rb")
+    releaser = threading.Timer(0.1, reader.close)
+    releaser.start()
+    try:
+        save_recording(recording_path, [sample_action()], language="zh")
+    finally:
+        releaser.join()
+        reader.close()
+
+    _actions, metadata = load_recording_with_metadata(recording_path)
+    assert metadata["language"] == "zh"
+
+
+def test_permission_copy_failure_does_not_abort_the_save(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recording_path = tmp_path / "share.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+
+    def fail_copymode(*_args: object, **_kwargs: object) -> None:
+        raise OSError("filesystem does not support chmod")
+
+    monkeypatch.setattr(serializer_module.shutil, "copymode", fail_copymode)
+    save_recording(recording_path, [sample_action()], language="pl")
+
+    _actions, metadata = load_recording_with_metadata(recording_path)
+    assert metadata["language"] == "pl"
+
+
+def test_interrupt_during_write_cleans_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recording_path = tmp_path / "keep.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+
+    def interrupt(*_args: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(serializer_module.os, "fsync", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        save_recording(recording_path, [sample_action()])
+
+    assert recording_path.read_bytes() == b"ORIGINAL"
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["keep.cfm.json"]
+
+
+def test_temp_name_collision_never_deletes_the_other_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    recording_path = tmp_path / "keep.cfm.json"
+    recording_path.write_bytes(b"ORIGINAL")
+    other = tmp_path / ".cfm-deadbeef.tmp"
+    other.write_bytes(b"OTHER")
+    monkeypatch.setattr(serializer_module.secrets, "token_hex", lambda _nbytes: "deadbeef")
+
+    with pytest.raises(FileExistsError):
+        save_recording(recording_path, [sample_action()])
+
+    assert other.read_bytes() == b"OTHER"
+    assert recording_path.read_bytes() == b"ORIGINAL"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_atomic_write_keeps_existing_file_permissions(tmp_path: Path) -> None:
+    recording_path = tmp_path / "private.cfm.json"
+    recording_path.write_bytes(b"{}")
+    recording_path.chmod(0o600)
+    save_recording(recording_path, [sample_action()])
+    assert recording_path.stat().st_mode & 0o777 == 0o600
+
+
+def test_atomic_write_through_a_symlink_updates_the_target(tmp_path: Path) -> None:
+    target = tmp_path / "real.cfm.json"
+    target.write_bytes(b"ORIGINAL")
+    link = tmp_path / "link.cfm.json"
+    try:
+        link.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("creating symlinks is not permitted here")
+
+    save_recording(link, [sample_action()], language="ja")
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["link.cfm.json", "real.cfm.json"]
+
+    assert link.is_symlink()
+    _actions, metadata = load_recording_with_metadata(target)
+    assert metadata["language"] == "ja"
 
 
 @pytest.mark.parametrize("version", [1, None])
