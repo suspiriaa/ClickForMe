@@ -8,7 +8,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from .resources import APP_LOGO_PATH, HEADER_LOGO_PATH, HERO_BG
-from .ui_platform import WINDOWS_FONTS, FontChoice, choose_fonts
+from .ui_platform import DEFAULT_FONT_FAMILY, WINDOWS_FONTS, FontChoice, choose_fonts
 
 APP_BG = "#e7eef6"
 CARD_BG = "#ffffff"
@@ -35,7 +35,11 @@ def font(size: int, *, bold: bool = False) -> tuple:
 def select_fonts(root: tk.Misc, platform: str = sys.platform) -> FontChoice:
     """Pick the UI font families for this machine; ``font()`` uses them from now on."""
     global _font_choice
-    _font_choice = choose_fonts(set(tkfont.families(root)), platform)
+    choice = choose_fonts(set(tkfont.families(root)), platform)
+    if choice.regular == DEFAULT_FONT_FAMILY:
+        # A font tuple needs a real family name, not the name of Tk's default font.
+        choice = FontChoice(tkfont.nametofont(DEFAULT_FONT_FAMILY, root=root).actual("family"))
+    _font_choice = choice
     return _font_choice
 
 

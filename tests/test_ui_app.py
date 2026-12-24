@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -18,6 +19,8 @@ from clickforme.ui_metadata import format_timestamps
 from clickforme.ui_actions import HOTKEY_BINDINGS
 from clickforme.ui_text import translate
 from clickforme.ui_theme import STATUS_ERROR, STATUS_OK
+
+REFRESH_WAIT_MS = ui.REFRESH_INTERVAL_MS * 2
 
 MONITORS = [
     MonitorInfo("DISPLAY1", "Display 1", 0, 0, 1920, 1080, True),
@@ -1212,3 +1215,75 @@ def test_real_tour_survives_a_language_change(app, monkeypatch: pytest.MonkeyPat
     titles = [str(widget.cget("text")) for widget in iter_widgets(tour.window) if isinstance(widget, ttk.Label)]
     assert tr("onboarding_title", "en") in titles
     tour.skip()
+
+
+# --- Robustness (review follow-ups) --------------------------------------------------------------
+
+
+def test_poll_loop_survives_a_failing_refresh(app, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A hidden window must stay reachable from the tray even after one poll fails."""
+    calls = {"count": 0}
+
+    def failing_refresh() -> None:
+        calls["count"] += 1
+        raise RuntimeError("refresh failed")
+
+    monkeypatch.setattr(app, "refresh_tree", failing_refresh)
+    monkeypatch.setattr(ui, "log_exception", lambda *args, **kwargs: None)
+    app.root.after_cancel(app.refresh_job)  # the failing poll below is now the only poll loop
+    app.refresh_queue.put("refresh")
+    with pytest.raises(RuntimeError):
+        app.poll_queues()
+
+    app.ui_vars.minimize_to_tray.set(True)
+    app.on_window_close()
+    tray_of(app).click("tray_show")
+    app.root.after(REFRESH_WAIT_MS, lambda: None)
+    deadline = time.monotonic() + 2
+    while app.root.state() != "normal" and time.monotonic() < deadline:
+        pump(app)
+
+    assert app.root.state() == "normal"
+
+
+def test_close_still_destroys_the_window_when_a_teardown_step_fails(app, caplog) -> None:
+    def broken_stop() -> None:
+        raise RuntimeError("player stuck")
+
+    app.player.stop = broken_stop
+    hotkeys = FakeHotKeys.instances[-1]
+
+    with caplog.at_level(logging.ERROR):
+        app.on_close()
+
+    assert hotkeys.stopped is True  # later steps still ran
+    assert tray_of(app).stopped == 1
+    assert "player stuck" in caplog.text
+    with pytest.raises(tk.TclError):
+        app.root.winfo_exists()
+
+
+def test_error_dialog_brings_back_a_window_hidden_in_the_tray(app, dialogs) -> None:
+    app.ui_vars.minimize_to_tray.set(True)
+    app.on_window_close()
+    pump(app)
+
+    app.toggle_playback()  # tray "Play" with nothing recorded
+    pump(app)
+
+    assert app.root.state() == "normal"
+    assert dialogs == [(tr("no_recording_title"), tr("no_recording_error"))]
+
+
+def test_quick_tour_cancels_the_pending_first_run_timer(make_app, settings_store, monkeypatch) -> None:
+    monkeypatch.setattr(ui, "ONBOARDING_DELAY_MS", 200)
+    settings_store.initial = AppSettings(onboarding_completed=False)
+    app = make_app()
+
+    app.open_onboarding()
+    deadline = time.monotonic() + 0.5
+    while time.monotonic() < deadline:
+        pump(app)
+
+    assert len(FakeOnboardingDialog.instances) == 1
+    assert FakeOnboardingDialog.instances[0].lifted == 0

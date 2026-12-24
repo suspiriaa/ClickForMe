@@ -124,3 +124,12 @@ def test_load_logo_images_loads_valid_png(monkeypatch, tmp_path: Path, tk_root) 
 
     assert app_logo is not None and app_logo.width() == 4
     assert header_logo is not None and header_logo.height() == 4
+
+
+def test_unknown_platform_falls_back_to_the_real_default_family(monkeypatch, tk_root) -> None:
+    monkeypatch.setattr(ui_theme, "_font_choice", WINDOWS_FONTS)
+
+    choice = select_fonts(tk_root, "plan9")
+
+    assert choice.regular == tkfont.nametofont("TkDefaultFont", root=tk_root).actual("family")
+    assert choice.regular != "TkDefaultFont"

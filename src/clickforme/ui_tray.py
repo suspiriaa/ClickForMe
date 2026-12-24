@@ -34,6 +34,7 @@ class TrayManager:
         self.translate = translate
         self.callbacks = CallbackQueue()
         self._notice_shown = False
+        self.hidden = False
         factory = controller_factory if controller_factory is not None else TrayController
         self.controller = factory(
             icon_path,
@@ -62,12 +63,14 @@ class TrayManager:
         if not self.controller.start():
             return False
         self.root.withdraw()
+        self.hidden = True
         if not self._notice_shown:
             self._notice_shown = True
             self.controller.notify(self.translate("tray_running_notice"))
         return True
 
     def show_window(self) -> None:
+        self.hidden = False
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()

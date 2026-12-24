@@ -1,5 +1,6 @@
 """ClickForMe app controller: wires the recorder, player and hotkeys to the main window view."""
 
+import logging
 import queue
 import tkinter as tk
 import webbrowser
@@ -35,6 +36,8 @@ from .ui_storage import LOAD_EXCEPTIONS, SAVE_EXCEPTIONS, describe_error, load_a
 from .ui_text import FALLBACK_LANGUAGE, format_actions_summary, format_monitor_summary, translate
 from .ui_tray import TrayManager
 from .ui_view import MainWindowView
+
+logger = logging.getLogger(__name__)
 
 WINDOW_GEOMETRY = "1120x760"
 WINDOW_MIN_SIZE = (840, 620)
@@ -214,12 +217,12 @@ class ClickForMeApp:
 
     def poll_queues(self) -> None:
         """Every REFRESH_INTERVAL_MS: show newly recorded actions and run tray menu clicks."""
+        # Schedule the next poll first: if this one fails, a window hidden in the tray must
+        # still answer the tray's Show and Quit. Quitting cancels this job.
+        self.refresh_job = self.root.after(REFRESH_INTERVAL_MS, self.poll_queues)
         if drain_action_queue(self.refresh_queue, self.actions):
             self.refresh_tree()
         self.tray.run_pending()
-        if self.closed:  # The tray's Quit item closed the app.
-            return
-        self.refresh_job = self.root.after(REFRESH_INTERVAL_MS, self.poll_queues)
 
     def get_screen_size(self) -> tuple[int, int]:
         return detect_screen_size()
@@ -372,7 +375,7 @@ class ClickForMeApp:
         except SAVE_EXCEPTIONS as exc:
             message = describe_error(exc)
             self.set_status(message, error=True)
-            self.view.show_error_dialog(self.tr("save_title"), message)
+            self.show_error_dialog(self.tr("save_title"), message)
             return
         if self.recording_metadata is metadata_before:  # Not cleared, reloaded or re-recorded meanwhile.
             self.set_recording_metadata(written)
@@ -395,7 +398,7 @@ class ClickForMeApp:
             loaded = load_actions(path)
         except LOAD_EXCEPTIONS as exc:
             self.set_status(self.tr("load_invalid"), error=True)
-            self.view.show_error_dialog(self.tr("load_title"), f"{self.tr('load_invalid')}\n\n{describe_error(exc)}")
+            self.show_error_dialog(self.tr("load_title"), f"{self.tr('load_invalid')}\n\n{describe_error(exc)}")
             return
         self.apply_loaded_actions(loaded.actions, record_screen_size=loaded.record_screen_size)
         self.set_recording_metadata(loaded.metadata)
@@ -407,7 +410,7 @@ class ClickForMeApp:
             return
         if not self.actions:
             self.set_status(self.tr("no_recording_error"), error=True)
-            self.view.show_error_dialog(self.tr("no_recording_title"), self.tr("no_recording_error"))
+            self.show_error_dialog(self.tr("no_recording_title"), self.tr("no_recording_error"))
             return
         human_like = self.ui_vars.human.get()
         random_offset = 0.0
@@ -455,7 +458,7 @@ class ClickForMeApp:
             error_message = f"{type(exc).__name__}: {exc}"
             self.last_playback_error = error_message
             self.apply_transition("playback_failed", error=error_message)
-            self.view.show_error_dialog(self.tr("play_error_title"), error_message)
+            self.show_error_dialog(self.tr("play_error_title"), error_message)
 
         self.view.schedule(show_playback_error)
 
@@ -472,7 +475,9 @@ class ClickForMeApp:
 
     def open_onboarding(self) -> None:
         """Show the quick tour, or bring it to the front if it is already open."""
-        self.onboarding_job = None
+        if self.onboarding_job is not None:  # Quick Tour clicked before the first-run timer fired.
+            self.root.after_cancel(self.onboarding_job)
+            self.onboarding_job = None
         if self.onboarding is not None and self.onboarding.is_open:
             self.onboarding.window.lift()
             return
@@ -492,28 +497,58 @@ class ClickForMeApp:
         self.view.disable_tray_option()
         self.set_status(self.tr("tray_unavailable"), error=True)
 
+    def show_error_dialog(self, title: str, message: str) -> None:
+        """Show an error dialog, first bringing back a window hidden in the tray so it is seen."""
+        if self.tray.hidden:
+            self.tray.show_window()
+        self.view.show_error_dialog(title, message)
+
     def on_close(self) -> None:
-        """Quit the app: stop input, tray and timers, save settings, close the window. Safe to call twice."""
+        """Quit the app: stop input, tray and timers, save settings, close the window. Safe to call twice.
+
+        Each step runs even if an earlier one fails (failures are logged), and the
+        window is always destroyed, so a failing step cannot leave a window that
+        no longer closes.
+        """
         if self.closed:
             return
         self.closed = True
         self.recording = False
-        self.player.stop()
-        self.recorder.stop()
+        steps = (
+            self.player.stop,
+            self.recorder.stop,
+            self.stop_hotkeys,
+            self.tray.stop,
+            self.uninstall_drop_hook,
+            self.cancel_timers,
+            self.save_settings_on_close,
+        )
+        try:
+            for step in steps:
+                try:
+                    step()
+                except Exception:
+                    logger.exception("Shutdown step %s failed", getattr(step, "__name__", step))
+        finally:
+            self.root.destroy()
+
+    def stop_hotkeys(self) -> None:
         if self.hotkey_listener is not None:
             self.hotkey_listener.stop()
-        self.tray.stop()
+
+    def uninstall_drop_hook(self) -> None:
         if self.drop_handle is not None:
             self.drop_handle.uninstall()
+
+    def cancel_timers(self) -> None:
         for job in (self.refresh_job, self.onboarding_job):
             if job is not None:
                 self.root.after_cancel(job)
-        try:
-            # Keep the saved size and position when the window is maximized or minimized.
-            geometry = self.root.geometry() if self.root.state() == "normal" else None
-            self.preferences.save_on_close(geometry)
-        finally:
-            self.root.destroy()
+
+    def save_settings_on_close(self) -> None:
+        # Keep the saved size and position when the window is maximized, minimized or in the tray.
+        geometry = self.root.geometry() if self.root.state() == "normal" else None
+        self.preferences.save_on_close(geometry)
 
     def run(self) -> None:
         self.root.mainloop()
