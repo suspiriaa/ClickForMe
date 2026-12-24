@@ -48,3 +48,22 @@ def test_unknown_attribute_raises_attribute_error(fresh_backends) -> None:
 
     with pytest.raises(AttributeError):
         package.NoSuchBackend  # noqa: B018
+
+
+@pytest.mark.parametrize(("module_name", "class_name"), [("macos", "MacOSMouseBackend"), ("linux", "LinuxMouseBackend")])
+def test_macos_and_linux_backends_delegate_to_pynput(module_name: str, class_name: str) -> None:
+    backend = getattr(importlib.import_module(f"{PACKAGE}.{module_name}"), class_name)()
+    calls: list = []
+    backend.fallback_backend = type(
+        "FakeFallback",
+        (),
+        {"start": lambda self, *args, **kwargs: calls.append(("start", args, kwargs)), "stop": lambda self: calls.append(("stop",))},
+    )()
+
+    def on_click(event) -> None: ...
+    def on_input(text) -> None: ...
+
+    backend.start(on_click, None, on_input=on_input)
+    backend.stop()
+
+    assert calls == [("start", (on_click,), {"on_scroll": None, "on_input": on_input}), ("stop",)]
