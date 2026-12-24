@@ -82,14 +82,18 @@ a = Analysis(
     pathex=[str(SRC)],
     binaries=[],
     datas=datas,
-    # pynput picks its backend at runtime; keep the Windows ones explicit.
-    hiddenimports=["pynput.keyboard._win32", "pynput.mouse._win32"],
+    # pynput and pystray pick their backend at runtime; keep the Windows ones explicit.
+    hiddenimports=["pynput.keyboard._win32", "pynput.mouse._win32", "pystray._win32"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    # pyscreeze/mouseinfo import these optionally; the app takes no screenshots,
-    # so leaving them out keeps local and CI builds the same size.
-    excludes=["PIL", "numpy", "cv2", "pytest", "_pytest"],
+    # Pillow stays: pystray needs it to turn the PNG logo into a tray icon. Its AVIF,
+    # WebP and FreeType parts (about 10 MB) are optional imports the app never uses.
+    # pyscreeze imports NumPy and OpenCV optionally; the app takes no screenshots.
+    excludes=[
+        "PIL._avif", "PIL.AvifImagePlugin", "PIL._webp", "PIL.WebPImagePlugin", "PIL._imagingft",
+        "numpy", "cv2", "pytest", "_pytest",
+    ],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
