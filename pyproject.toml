@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clickforme"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Lightweight desktop utility for recording, editing, saving, loading, and replaying click workflows."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,6 +21,12 @@ dependencies = [
 dev = [
   "pytest>=8.2",
 ]
+build = [
+  "pyinstaller>=6,<7",
+]
+
+[project.gui-scripts]
+clickforme = "clickforme.main:main"
 
 [project.urls]
 Homepage = "https://github.com/suspiriaa/ClickForMe"
@@ -33,6 +39,11 @@ package-dir = { "" = "src" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.dynamic]
+version = { attr = "clickforme.__version__" }
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+# fd-level capture intermittently breaks Tk() init on Windows ("Can't find a usable tk.tcl").
+addopts = "--capture=sys"

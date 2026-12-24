@@ -47,3 +47,16 @@ HOTKEY_HINTS: tuple[HotkeyHint, ...] = (
     HotkeyHint("F9", "hotkey_clear"),
     HotkeyHint("F10", "hotkey_pause"),
 )
+
+
+def pack_options(spec: UIActionSpec) -> dict[str, object]:
+    """Return the ``pack`` keyword arguments for a button built from ``spec``."""
+    options: dict[str, object] = {"side": spec.side}
+    if spec.padx is not None:
+        options["padx"] = spec.padx
+    return options
+
+
+def event_key_name(event: object) -> str:
+    """Return the pressed key's name from a Tk key event, or an empty string."""
+    return (getattr(event, "keysym", None) or getattr(event, "char", None) or "").strip()
