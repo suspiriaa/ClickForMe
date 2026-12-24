@@ -7,7 +7,7 @@
 
 Record your mouse clicks, scrolls and key presses, adjust the timing, and replay them with one key. ClickForMe is a small, free, open-source desktop app for repetitive tasks on Windows, with experimental macOS and Linux builds.
 
-![ClickForMe main window](screenshots/ss-1.png)
+![ClickForMe main window with a recording loaded, its details, and playback presets](screenshots/ss-2.png)
 
 | Recording and playback | Language switching |
 | --- | --- |

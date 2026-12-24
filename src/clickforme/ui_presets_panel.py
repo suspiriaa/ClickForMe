@@ -17,6 +17,7 @@ import tkinter as tk
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from tkinter import filedialog, ttk
+from tkinter import font as tkfont
 
 from .presets import (
     MAX_NAME_LENGTH,
@@ -32,7 +33,7 @@ from .presets import (
 from .ui_metadata import fits_limit
 from .ui_settings import format_random_offset, parse_random_offset
 from .ui_storage import describe_error
-from .ui_theme import CARD_BG, TEXT
+from .ui_theme import CARD_BG, TEXT, font
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,9 @@ ImportFile = Callable[[Path], list[PlaybackPreset]]
 ExportFile = Callable[[Path, Iterable[PlaybackPreset]], object]
 
 FIELD_WIDTH = 28
+# Long section titles ("Предустановки Воспроизведения") wrap instead of widening the card.
+# In average characters of the base font, so the width follows display scaling.
+TITLE_WRAP_CHARACTERS = 39
 
 
 class PresetsController:
@@ -291,7 +295,8 @@ class PresetsPanel:
         self.card = card
         self.name_var = tk.StringVar(master=card, value=controller.draft_name)
 
-        self.title_label = ttk.Label(card, style="Section.TLabel")
+        title_wrap = TITLE_WRAP_CHARACTERS * tkfont.Font(root=card, font=font(10)).measure("0")
+        self.title_label = ttk.Label(card, style="Section.TLabel", wraplength=title_wrap)
         self.title_label.grid(row=0, column=0, sticky="w")
         self.preset_choice = ttk.Combobox(card, state="readonly", width=FIELD_WIDTH)
         self.preset_choice.grid(row=1, column=0, sticky="ew", pady=(10, 0))
@@ -331,22 +336,36 @@ class PresetsPanel:
             self.buttons[name].configure(text=translate(key))
 
     def _build_buttons(self, card: ttk.Frame) -> dict[str, ttk.Button]:
+        """Save Preset across the top, then Apply | Delete and Import... | Export... in two equal columns.
+
+        The card sits in the right column under the action editor. Three buttons
+        side by side made it wider than the editor in most languages, which
+        narrowed the recorded-actions table until its Delay column was clipped.
+        """
         controller = self._controller
-        actions = ttk.Frame(card, style="Card.TFrame")
-        actions.grid(row=4, column=0, sticky="w", pady=(12, 0))
-        files = ttk.Frame(card, style="Card.TFrame")
-        files.grid(row=5, column=0, sticky="w", pady=(8, 0))
+        grid = ttk.Frame(card, style="Card.TFrame")
+        grid.grid(row=4, column=0, sticky="ew", pady=(12, 0))
+        grid.columnconfigure((0, 1), weight=1, uniform="preset_buttons")
         specs = [
-            ("save", actions, "Primary.TButton", controller.save_current),
-            ("apply", actions, "Secondary.TButton", controller.apply_selected),
-            ("delete", actions, "Danger.TButton", controller.delete_selected),
-            ("import", files, "Secondary.TButton", controller.import_from_file),
-            ("export", files, "Secondary.TButton", controller.export_to_file),
+            ("save", "Primary.TButton", controller.save_current, (0, 0), 2),
+            ("apply", "Secondary.TButton", controller.apply_selected, (1, 0), 1),
+            ("delete", "Danger.TButton", controller.delete_selected, (1, 1), 1),
+            ("import", "Secondary.TButton", controller.import_from_file, (2, 0), 1),
+            ("export", "Secondary.TButton", controller.export_to_file, (2, 1), 1),
         ]
         buttons = {}
-        for name, row, style, command in specs:
-            button = ttk.Button(row, style=style, command=command)
-            button.pack(side="left", padx=(0, 8))
+        for name, style, command, (row, column), span in specs:
+            button = ttk.Button(grid, style=style, command=command)
+            left_gap = 4 if column == 1 else 0
+            right_gap = 4 if column == 0 and span == 1 else 0
+            button.grid(
+                row=row,
+                column=column,
+                columnspan=span,
+                sticky="ew",
+                padx=(left_gap, right_gap),
+                pady=(0 if row == 0 else 8, 0),
+            )
             buttons[name] = button
         return buttons
 
