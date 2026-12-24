@@ -557,6 +557,18 @@ def test_export_writes_the_presets_shown_when_export_was_pressed() -> None:
     assert harness.last_status == ("preset_exported|count=1", False)
 
 
+def test_playback_bridge_runs_on_applied_after_the_variables_change(tk_root: tk.Tk) -> None:
+    human = tk.BooleanVar(master=tk_root, value=True)
+    offset = tk.StringVar(master=tk_root, value="1.0")
+    loop = tk.BooleanVar(master=tk_root, value=False)
+    seen: list[bool] = []
+    _read, apply = playback_bridge(
+        human=human, random_offset=offset, loop=loop, on_applied=lambda: seen.append(human.get())
+    )
+    apply(preset("Farm", human=False))
+    assert seen == [False]  # e.g. the human-like clicks stat card refreshes from the new value
+
+
 @pytest.mark.parametrize("text", ["nan", "inf", "51", "-1", "", "abc"])
 def test_playback_bridge_rejects_offsets_the_window_would_reject(tk_root: tk.Tk, text: str) -> None:
     variables = (tk.BooleanVar(master=tk_root), tk.StringVar(master=tk_root, value=text), tk.BooleanVar(master=tk_root))

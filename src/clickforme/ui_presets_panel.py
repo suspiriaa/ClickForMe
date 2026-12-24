@@ -254,12 +254,18 @@ class PresetsController:
 
 
 def playback_bridge(
-    *, human: tk.BooleanVar, random_offset: tk.StringVar, loop: tk.BooleanVar
+    *,
+    human: tk.BooleanVar,
+    random_offset: tk.StringVar,
+    loop: tk.BooleanVar,
+    on_applied: Callable[[], None] | None = None,
 ) -> tuple[ReadPlayback, ApplyPlayback]:
     """Return ``(read_playback_values, apply_playback_values)`` for the window's playback variables.
 
     Reading accepts a decimal comma and raises ``ValueError`` for an invalid
-    offset, as the window's own settings code does.
+    offset, as the window's own settings code does. ``on_applied`` runs after
+    a preset was written into the variables, for widgets that only refresh
+    on a click (the human-like clicks stat card).
     """
 
     def read() -> tuple[bool, float, bool]:
@@ -269,6 +275,8 @@ def playback_bridge(
         human.set(preset.human_enabled)
         random_offset.set(format_random_offset(preset.random_offset))
         loop.set(preset.loop_enabled)
+        if on_applied is not None:
+            on_applied()
 
     return read, apply
 
