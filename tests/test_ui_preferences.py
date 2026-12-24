@@ -74,6 +74,7 @@ def test_apply_to_ui_copies_saved_settings_into_the_window(tk_root) -> None:
     assert variables.human.get() is False
     assert variables.loop.get() is False
     assert variables.random_offset.get() == "7.5"
+    assert variables.minimize_to_tray.get() is True
 
 
 def test_applying_settings_does_not_trigger_a_save(tk_root) -> None:
@@ -93,6 +94,7 @@ def test_applying_settings_does_not_trigger_a_save(tk_root) -> None:
         ("human", True, "human_enabled", True),
         ("loop", True, "loop_enabled", True),
         ("random_offset", "4,5", "random_offset", 4.5),
+        ("minimize_to_tray", False, "minimize_to_tray", False),
     ],
 )
 def test_window_changes_are_saved_and_keep_other_fields(tk_root, variable_name, value, field_name, expected) -> None:
@@ -107,7 +109,6 @@ def test_window_changes_are_saved_and_keep_other_fields(tk_root, variable_name, 
     assert len(store.saved) == 1
     saved = store.saved[0]
     assert getattr(saved, field_name) == expected
-    assert saved.minimize_to_tray is True
     assert saved.onboarding_completed is True
     assert saved.window_geometry == SAVED_SETTINGS.window_geometry
     assert persistence.settings == saved
@@ -221,3 +222,50 @@ def test_repeated_save_errors_are_reported_once_until_a_save_succeeds(tk_root) -
     pump(tk_root)
 
     assert [str(error) for error in errors] == ["read-only", "read-only again"]
+
+
+def test_update_saves_fields_the_window_does_not_edit(tk_root) -> None:
+    store = FakeStore()
+    persistence, _variables = make_persistence(tk_root, store, settings=AppSettings())
+    persistence.apply_to_ui()
+
+    persistence.update(onboarding_completed=True)
+
+    assert store.saved[-1].onboarding_completed is True
+    assert persistence.settings.onboarding_completed is True
+
+
+def test_update_survives_later_window_saves_and_close(tk_root) -> None:
+    """Regression: a runtime write (onboarding, tray) must not be undone by the start-up snapshot."""
+    store = FakeStore()
+    persistence, variables = make_persistence(tk_root, store, settings=AppSettings())
+    persistence.apply_to_ui()
+    persistence.watch()
+
+    persistence.update(onboarding_completed=True)
+    variables.loop.set(False)
+    pump(tk_root)
+    persistence.save_on_close("1200x800+1+1")
+
+    assert [settings.onboarding_completed for settings in store.saved] == [True, True, True]
+
+
+def test_update_keeps_the_change_for_later_saves_when_writing_fails(tk_root) -> None:
+    errors: list[OSError] = []
+    store = FakeStore(PermissionError("read-only"))
+    persistence, _variables = make_persistence(tk_root, store, errors, settings=AppSettings())
+    persistence.apply_to_ui()
+
+    persistence.update(onboarding_completed=True)
+    store.error = None
+    persistence.save_on_close(None)
+
+    assert len(errors) == 1
+    assert store.saved[-1].onboarding_completed is True
+
+
+def test_update_rejects_unknown_fields(tk_root) -> None:
+    persistence, _variables = make_persistence(tk_root, FakeStore())
+
+    with pytest.raises(TypeError):
+        persistence.update(not_a_setting=True)

@@ -3,10 +3,13 @@
 import queue
 import tkinter as tk
 import webbrowser
+from pathlib import Path
 
 import pyautogui
 from pynput import keyboard
 
+from .app_logging import log_exception
+from .dragdrop import DropOutcome, classify_dropped_paths, install_file_drop
 from .i18n import LANGUAGE_OPTIONS
 from .models import RecordedAction, RecordingMetadata
 from .mouse_buttons import format_action_label, format_mouse_button_label
@@ -23,18 +26,22 @@ from .ui_actions import HOTKEY_BINDINGS, event_key_name
 from .ui_dialogs import ask_load_recording_path, ask_save_recording_path
 from .ui_layout import UICallbacks
 from .ui_metadata import compose_summary, display_title, format_timestamps, metadata_from_form
+from .ui_onboarding import OnboardingDialog
 from .ui_preferences import SettingsPersistence
 from .ui_selection import delete_action, drain_action_queue, parse_delay_input, reindex_actions, update_action_delay
 from .ui_settings import parse_random_offset, restore_geometry
 from .ui_state import MODE_READY, TRANSITIONS, playback_jitter, resolve_mode
 from .ui_storage import LOAD_EXCEPTIONS, SAVE_EXCEPTIONS, describe_error, load_actions, save_actions
 from .ui_text import FALLBACK_LANGUAGE, format_actions_summary, format_monitor_summary, translate
+from .ui_tray import TrayManager
 from .ui_view import MainWindowView
 
 WINDOW_GEOMETRY = "1120x760"
 WINDOW_MIN_SIZE = (840, 620)
 REFRESH_INTERVAL_MS = 120
 PYAUTOGUI_PAUSE_SECONDS = 0.02
+# Open the first-run tour once the main window has been drawn.
+ONBOARDING_DELAY_MS = 500
 
 
 class ClickForMeApp:
@@ -54,6 +61,9 @@ class ClickForMeApp:
         self.hotkey_listener: keyboard.GlobalHotKeys | None = None
         self.refresh_queue: queue.Queue[object] = queue.Queue()
         self.refresh_job: str | None = None
+        self.onboarding_job: str | None = None
+        self.onboarding: OnboardingDialog | None = None
+        self.closed = False
         self.last_playback_error: str | None = None
         self.recording_metadata = RecordingMetadata()
 
@@ -75,14 +85,16 @@ class ClickForMeApp:
             self.root, self.ui_vars, settings, save=save_settings, on_error=self.report_settings_error
         )
         self.preferences.apply_to_ui()
+        self.tray = TrayManager(self.root, self.tr, on_toggle_playback=self.toggle_playback, on_quit=self.on_close)
+        self.drop_handle = install_file_drop(self.root, self.on_files_dropped)
 
         self.build_ui()
         self.preferences.watch()
         self.start_hotkeys()
-        self.process_refresh_queue()
-        self.root.bind_all("<KeyPress>", self.on_window_key_press)
-        self.root.bind_all("<KeyRelease>", self.on_window_key_release)
-        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self.poll_queues()
+        self.bind_window_events()
+        if not settings.onboarding_completed:
+            self.onboarding_job = self.root.after(ONBOARDING_DELAY_MS, self.open_onboarding)
 
     def tr(self, key: str, **kwargs) -> str:
         return translate(self.language, key, **kwargs)
@@ -102,10 +114,26 @@ class ClickForMeApp:
             delete_action=self.delete_selected_action,
             open_link=self.open_link,
             apply_metadata=self.apply_metadata,
+            open_tour=self.open_onboarding,
         )
 
+    def bind_window_events(self) -> None:
+        self.root.bind_all("<KeyPress>", self.on_window_key_press)
+        self.root.bind_all("<KeyRelease>", self.on_window_key_release)
+        self.root.protocol("WM_DELETE_WINDOW", self.on_window_close)
+        self.root.report_callback_exception = self.report_callback_exception
+
+    def report_callback_exception(self, exc_type, exc, tb) -> None:
+        """Send errors raised in Tk callbacks to the log instead of only to stderr."""
+        log_exception(exc_type, exc, tb, context="Tk callback failed")
+
     def build_ui(self) -> None:
-        self.view.build(monitor_text=self.monitor_summary_text(), portable=self.portable)
+        self.view.build(
+            monitor_text=self.monitor_summary_text(),
+            portable=self.portable,
+            tray_supported=self.tray.available,
+            drop_available=self.drop_handle is not None,
+        )
         self.view.show_timestamps(format_timestamps(self.recording_metadata, self.tr))
         self.apply_mode_style()
         self.refresh_summary()
@@ -160,6 +188,9 @@ class ClickForMeApp:
         self.ui_vars.status.set(self.tr("status_ready"))
         self.ui_vars.last_input.set(self.tr("stat_input_idle"))
         self.build_ui()
+        self.tray.refresh_labels()
+        if self.onboarding is not None and self.onboarding.is_open:
+            self.onboarding.refresh_texts()
         self.preferences.schedule_save()
 
     def report_settings_error(self, error: OSError) -> None:
@@ -181,10 +212,14 @@ class ClickForMeApp:
             return
         action()
 
-    def process_refresh_queue(self) -> None:
+    def poll_queues(self) -> None:
+        """Every REFRESH_INTERVAL_MS: show newly recorded actions and run tray menu clicks."""
         if drain_action_queue(self.refresh_queue, self.actions):
             self.refresh_tree()
-        self.refresh_job = self.root.after(REFRESH_INTERVAL_MS, self.process_refresh_queue)
+        self.tray.run_pending()
+        if self.closed:  # The tray's Quit item closed the app.
+            return
+        self.refresh_job = self.root.after(REFRESH_INTERVAL_MS, self.poll_queues)
 
     def get_screen_size(self) -> tuple[int, int]:
         return detect_screen_size()
@@ -345,8 +380,17 @@ class ClickForMeApp:
 
     def load_actions_from_file(self) -> None:
         path = ask_load_recording_path(self.tr)
-        if not path:
-            return
+        if path:
+            self.load_recording_path(path)
+
+    def on_files_dropped(self, paths: list[Path]) -> None:
+        decision = classify_dropped_paths(paths, busy=self.recording or self.playing)
+        if decision.outcome is DropOutcome.LOAD and decision.path is not None:
+            self.load_recording_path(str(decision.path))
+        elif decision.message_key is not None:
+            self.set_status(self.tr(decision.message_key), error=True)
+
+    def load_recording_path(self, path: str) -> None:
         try:
             loaded = load_actions(path)
         except LOAD_EXCEPTIONS as exc:
@@ -426,14 +470,44 @@ class ClickForMeApp:
 
         self.view.schedule(finish)
 
+    def open_onboarding(self) -> None:
+        """Show the quick tour, or bring it to the front if it is already open."""
+        self.onboarding_job = None
+        if self.onboarding is not None and self.onboarding.is_open:
+            self.onboarding.window.lift()
+            return
+        self.onboarding = OnboardingDialog(self.root, self.tr, self.on_onboarding_finished)
+
+    def on_onboarding_finished(self, _completed: bool) -> None:
+        # Finished or skipped, the tour does not open by itself again.
+        self.preferences.update(onboarding_completed=True)
+
+    def on_window_close(self) -> None:
+        """Window close button: hide to the tray when the user chose that, otherwise quit."""
+        if not (self.ui_vars.minimize_to_tray.get() and self.tray.available):
+            self.on_close()
+            return
+        if self.tray.hide_window():
+            return
+        self.view.disable_tray_option()
+        self.set_status(self.tr("tray_unavailable"), error=True)
+
     def on_close(self) -> None:
+        """Quit the app: stop input, tray and timers, save settings, close the window. Safe to call twice."""
+        if self.closed:
+            return
+        self.closed = True
         self.recording = False
         self.player.stop()
         self.recorder.stop()
         if self.hotkey_listener is not None:
             self.hotkey_listener.stop()
-        if self.refresh_job is not None:
-            self.root.after_cancel(self.refresh_job)
+        self.tray.stop()
+        if self.drop_handle is not None:
+            self.drop_handle.uninstall()
+        for job in (self.refresh_job, self.onboarding_job):
+            if job is not None:
+                self.root.after_cancel(job)
         try:
             # Keep the saved size and position when the window is maximized or minimized.
             geometry = self.root.geometry() if self.root.state() == "normal" else None

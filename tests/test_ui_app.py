@@ -10,7 +10,7 @@ from tkinter import ttk
 
 import pytest
 
-from clickforme import ui, ui_preferences, ui_view
+from clickforme import ui, ui_preferences, ui_tray, ui_view
 from clickforme.models import MonitorInfo, RecordedAction, RecordingMetadata
 from clickforme.serializer import save_recording
 from clickforme.settings import AppSettings
@@ -96,11 +96,80 @@ class FakeRecorder:
         self.key_events.append(("release", key_name))
 
 
+class FakeTrayController:
+    """Stands in for tray.TrayController; menu clicks go through ``dispatch`` like the real tray thread."""
+
+    instances: list[FakeTrayController] = []
+
+    def __init__(self, icon_path, labels, on_show, on_toggle_playback, on_quit, *, dispatch=None, title="") -> None:
+        self.labels = dict(labels)
+        self.actions = {"tray_show": on_show, "tray_play": on_toggle_playback, "tray_quit": on_quit}
+        self.dispatch = dispatch
+        self.is_available = True
+        self.start_result = True
+        self.started = 0
+        self.stopped = 0
+        self.notices: list[str] = []
+        FakeTrayController.instances.append(self)
+
+    def start(self) -> bool:
+        self.started += 1
+        if not self.start_result:
+            self.is_available = False  # like the real controller after a failed start
+        return self.start_result
+
+    def stop(self) -> bool:
+        self.stopped += 1
+        return True
+
+    def update_labels(self, labels) -> None:
+        self.labels.update(labels)
+
+    def notify(self, message: str, title: str | None = None) -> None:
+        self.notices.append(message)
+
+    def click(self, key: str) -> None:
+        self.dispatch(self.actions[key])
+
+
+class FakeDropHandle:
+    def __init__(self, on_files) -> None:
+        self.on_files = on_files
+        self.uninstalled = False
+
+    def uninstall(self) -> None:
+        self.uninstalled = True
+
+
+class FakeOnboardingDialog:
+    instances: list[FakeOnboardingDialog] = []
+
+    def __init__(self, parent, translate, on_finish, *, steps=None) -> None:
+        self.translate = translate
+        self.on_finish = on_finish
+        self.is_open = True
+        self.refreshed = 0
+        self.lifted = 0
+        self.window = self
+        FakeOnboardingDialog.instances.append(self)
+
+    def lift(self) -> None:
+        self.lifted += 1
+
+    def refresh_texts(self) -> None:
+        self.refreshed += 1
+
+    def finish(self, completed: bool) -> None:
+        self.is_open = False
+        self.on_finish(completed)
+
+
 class FakeSettingsStore:
     """Stands in for settings.load_settings/save_settings so tests never touch the real settings file."""
 
     def __init__(self) -> None:
-        self.initial = AppSettings()
+        # The first-run tour is tested on its own; elsewhere it is already done.
+        self.initial = AppSettings(onboarding_completed=True)
         self.saved: list[AppSettings] = []
         self.error: OSError | None = None
 
@@ -152,6 +221,18 @@ def settings_store() -> FakeSettingsStore:
 @pytest.fixture
 def make_app(monkeypatch: pytest.MonkeyPatch, capsys, dialogs, settings_store: FakeSettingsStore, tmp_path: Path):
     FakeHotKeys.instances.clear()
+    FakeTrayController.instances.clear()
+    FakeOnboardingDialog.instances.clear()
+    drop_handles: list[FakeDropHandle] = []
+
+    def fake_install_file_drop(_root, on_files):
+        drop_handles.append(FakeDropHandle(on_files))
+        return drop_handles[-1]
+
+    monkeypatch.setattr(ui_tray, "TrayController", FakeTrayController)
+    monkeypatch.setattr(ui, "install_file_drop", fake_install_file_drop)
+    monkeypatch.setattr(ui, "OnboardingDialog", FakeOnboardingDialog)
+    monkeypatch.setattr(ui, "ONBOARDING_DELAY_MS", 0)
     monkeypatch.setattr(ui, "Player", FakePlayer)
     monkeypatch.setattr(ui, "Recorder", FakeRecorder)
     monkeypatch.setattr(ui.keyboard, "GlobalHotKeys", FakeHotKeys)
@@ -269,7 +350,7 @@ def test_recorded_actions_reach_the_table_through_the_refresh_queue(app) -> None
     app.start_recording()
     app.handle_recorded_action(make_action(0.5))
 
-    app.process_refresh_queue()
+    app.poll_queues()
     pump(app)
 
     assert len(tree_rows(app)) == 1
@@ -892,3 +973,242 @@ def test_random_offset_accepts_decimal_comma(app) -> None:
     app.toggle_playback()
 
     assert app.player.play_calls[-1]["jitter"] == 2.5
+
+
+# --- Tray -----------------------------------------------------------------------------------
+
+
+def tray_of(app) -> FakeTrayController:
+    return app.tray.controller
+
+
+def test_close_quits_when_minimize_to_tray_is_off(app, settings_store: FakeSettingsStore) -> None:
+    app.on_window_close()
+
+    assert app.closed is True
+    assert tray_of(app).started == 0
+    with pytest.raises(tk.TclError):
+        app.root.winfo_exists()
+
+
+def test_close_hides_to_tray_when_minimize_to_tray_is_on(app) -> None:
+    app.root.deiconify()
+    app.ui_vars.minimize_to_tray.set(True)
+
+    app.on_window_close()
+    pump(app)
+    app.on_window_close()  # a second hide does not repeat the notice
+
+    assert app.closed is False
+    assert app.root.state() == "withdrawn"
+    assert tray_of(app).notices == [tr("tray_running_notice")]
+
+
+def test_failed_tray_keeps_window_open_and_disables_the_option(app) -> None:
+    app.root.deiconify()
+    app.ui_vars.minimize_to_tray.set(True)
+    tray_of(app).start_result = False
+
+    app.on_window_close()
+    pump(app)
+
+    assert app.closed is False
+    assert app.root.state() == "normal"
+    assert app.ui_vars.status.get() == tr("tray_unavailable")
+    assert app.view.widgets.tray_checkbox.instate(["disabled"])
+
+    app.on_window_close()  # the tray is now known to be unavailable: closing quits
+    assert app.closed is True
+
+
+def test_tray_menu_items_run_on_the_tk_thread(app) -> None:
+    app.apply_loaded_actions([make_action(0.5)])
+    app.ui_vars.minimize_to_tray.set(True)
+    app.on_window_close()
+    tray = tray_of(app)
+
+    tray.click("tray_play")
+    assert app.player.play_calls == []  # queued, not run on the tray thread
+    app.poll_queues()
+    assert len(app.player.play_calls) == 1
+
+    tray.click("tray_show")
+    app.poll_queues()
+    pump(app)
+    assert app.root.state() == "normal"
+
+    tray.click("tray_quit")
+    app.poll_queues()
+    assert app.closed is True
+    assert tray.stopped == 1
+
+
+def test_quit_stops_tray_and_drop_hook(app) -> None:
+    handle = app.drop_handle
+
+    app.on_close()
+    app.on_close()  # safe to call twice
+
+    assert tray_of(app).stopped == 1
+    assert handle.uninstalled is True
+
+
+def test_language_change_updates_tray_labels(app) -> None:
+    app.ui_vars.language.set("EN")
+    app.change_language()
+
+    assert tray_of(app).labels["tray_quit"] == tr("tray_quit", "en")
+
+
+def test_minimize_to_tray_choice_is_saved(app, settings_store: FakeSettingsStore) -> None:
+    app.ui_vars.minimize_to_tray.set(True)
+    pump(app)
+
+    assert settings_store.saved[-1].minimize_to_tray is True
+
+
+def test_tray_checkbox_reflects_tray_support(make_app, monkeypatch: pytest.MonkeyPatch) -> None:
+    class UnavailableTray(FakeTrayController):
+        def __init__(self, *args, **kwargs) -> None:
+            super().__init__(*args, **kwargs)
+            self.is_available = False
+
+    monkeypatch.setattr(ui_tray, "TrayController", UnavailableTray)
+
+    app = make_app()
+
+    assert app.view.widgets.tray_checkbox.instate(["disabled"])
+
+
+# --- Drag and drop ----------------------------------------------------------------------------
+
+
+def test_dropping_a_recording_loads_it_with_its_details(app, tmp_path: Path) -> None:
+    path = tmp_path / "dropped.cfm.json"
+    write_recording(path, DETAILS)
+
+    app.drop_handle.on_files([path])
+    pump(app)
+
+    assert len(app.actions) == 2
+    assert app.recording_metadata.title == DETAILS.title
+    assert app.ui_vars.status.get() == tr("load_success", count=2)
+
+
+@pytest.mark.parametrize(
+    ("names", "key"),
+    [(["a.cfm.json", "b.cfm.json"], "drop_multiple"), (["notes.txt"], "drop_unsupported")],
+)
+def test_dropping_other_files_explains_why(app, tmp_path: Path, names: list[str], key: str) -> None:
+    app.drop_handle.on_files([tmp_path / name for name in names])
+    pump(app)
+
+    assert app.actions == []
+    assert app.ui_vars.status.get() == tr(key)
+
+
+def test_dropping_while_recording_is_blocked(app, tmp_path: Path) -> None:
+    path = tmp_path / "dropped.cfm.json"
+    write_recording(path, DETAILS)
+    app.start_recording()
+
+    app.drop_handle.on_files([path])
+    pump(app)
+
+    assert app.actions == []
+    assert app.ui_vars.status.get() == tr("drop_blocked")
+
+
+def test_drop_hint_is_shown_when_drops_work(app) -> None:
+    labels = [str(widget.cget("text")) for widget in iter_widgets(app.root) if isinstance(widget, ttk.Label)]
+
+    assert tr("drop_hint") in labels
+
+
+# --- Onboarding --------------------------------------------------------------------------------
+
+
+def test_first_start_opens_the_tour_and_finishing_saves_it(make_app, settings_store: FakeSettingsStore) -> None:
+    settings_store.initial = AppSettings(onboarding_completed=False, minimize_to_tray=True)
+    app = make_app()
+    pump(app)
+
+    assert len(FakeOnboardingDialog.instances) == 1
+    FakeOnboardingDialog.instances[0].finish(False)  # skipping counts as seen
+    app.on_close()
+
+    assert [settings.onboarding_completed for settings in settings_store.saved] == [True, True]
+    assert settings_store.saved[-1].minimize_to_tray is True
+
+
+def test_later_starts_do_not_open_the_tour(app) -> None:
+    pump(app)
+
+    assert FakeOnboardingDialog.instances == []
+
+
+def test_quick_tour_opens_once_and_raises_an_open_tour(app) -> None:
+    app.open_onboarding()
+    app.open_onboarding()
+
+    assert len(FakeOnboardingDialog.instances) == 1
+    assert FakeOnboardingDialog.instances[0].lifted == 1
+
+    FakeOnboardingDialog.instances[0].finish(True)
+    app.open_onboarding()
+    assert len(FakeOnboardingDialog.instances) == 2
+
+
+def test_language_change_refreshes_an_open_tour(app) -> None:
+    app.open_onboarding()
+
+    app.ui_vars.language.set("EN")
+    app.change_language()
+
+    assert FakeOnboardingDialog.instances[0].refreshed == 1
+
+
+def test_closing_before_the_tour_opens_cancels_it(make_app, settings_store: FakeSettingsStore, monkeypatch) -> None:
+    monkeypatch.setattr(ui, "ONBOARDING_DELAY_MS", 60_000)
+    settings_store.initial = AppSettings(onboarding_completed=False)
+    app = make_app()
+
+    app.on_close()
+
+    assert FakeOnboardingDialog.instances == []
+
+
+# --- Logging -----------------------------------------------------------------------------------
+
+
+def test_tk_callback_errors_go_to_the_log(app, monkeypatch: pytest.MonkeyPatch) -> None:
+    logged: list[tuple[type, str]] = []
+    monkeypatch.setattr(ui, "log_exception", lambda exc_type, exc, tb, *, context: logged.append((exc_type, context)))
+
+    def broken() -> None:
+        raise RuntimeError("boom")
+
+    app.root.after(0, broken)
+    pump(app)
+
+    assert logged == [(RuntimeError, "Tk callback failed")]
+
+
+def test_real_tour_survives_a_language_change(app, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The window rebuild after a language change must not destroy the open tour."""
+    from clickforme.ui_onboarding import OnboardingDialog
+
+    monkeypatch.setattr(ui, "OnboardingDialog", OnboardingDialog)
+    app.open_onboarding()
+    pump(app)
+    tour = app.onboarding
+
+    app.ui_vars.language.set("EN")
+    app.change_language()
+    pump(app)
+
+    assert tour.is_open
+    assert tour.window.winfo_exists()
+    titles = [str(widget.cget("text")) for widget in iter_widgets(tour.window) if isinstance(widget, ttk.Label)]
+    assert tr("onboarding_title", "en") in titles
+    tour.skip()
