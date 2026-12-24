@@ -22,6 +22,7 @@ def isolated_logging(monkeypatch):
             root.removeHandler(handler)
             handler.close()
     root.setLevel(saved_level)
+    logging.captureWarnings(False)
     sys.excepthook, threading.excepthook = saved_excepthook, saved_thread_hook
 
 
@@ -187,3 +188,79 @@ def test_thread_exceptions_are_logged(tmp_path: Path, monkeypatch) -> None:
     text = log_file.read_text(encoding="utf-8")
     assert "RuntimeError: worker died" in text
     assert "cfm-worker" in text
+
+
+# --- review follow-ups ---------------------------------------------------------
+
+
+def write_lines(count: int) -> list[str]:
+    lines = [f"line-{index:04d}-" + "x" * 40 for index in range(count)]
+    log = logging.getLogger("clickforme.test")
+    for line in lines:
+        log.warning(line)
+    flush_all()
+    return lines
+
+
+def logged_text(log_file: Path) -> str:
+    return "".join(path.read_text(encoding="utf-8") for path in sorted(log_file.parent.glob(log_file.name + "*")))
+
+
+def test_failed_rotation_keeps_appending(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(app_logging, "MAX_LOG_BYTES", 500)
+    log_file = app_logging.configure_logging(directory=tmp_path)
+    (file_handler,) = [h for h in own_handlers() if isinstance(h, logging.handlers.RotatingFileHandler)]
+
+    def locked_rotate(source, dest):
+        raise PermissionError(32, "The process cannot access the file")
+
+    monkeypatch.setattr(file_handler, "rotate", locked_rotate)
+
+    lines = write_lines(40)
+
+    text = log_file.read_text(encoding="utf-8")
+    assert all(line in text for line in lines)
+
+
+def test_log_survives_another_handle_on_the_file(tmp_path: Path, monkeypatch) -> None:
+    # On Windows a second open handle (e.g. a second ClickForMe) blocks the rename.
+    monkeypatch.setattr(app_logging, "MAX_LOG_BYTES", 500)
+    log_file = app_logging.configure_logging(directory=tmp_path)
+    with open(log_file, "a", encoding="utf-8"):
+        lines = write_lines(40)
+
+    text = logged_text(log_file)
+    assert all(line in text for line in lines)
+
+
+def test_unresolvable_log_locations_do_not_raise(monkeypatch) -> None:
+    def no_home():
+        raise RuntimeError("Could not determine home directory.")
+
+    def no_temp():
+        raise FileNotFoundError("No usable temporary directory found")
+
+    monkeypatch.setattr(app_logging.settings, "settings_dir", no_home)
+    monkeypatch.setattr(app_logging.tempfile, "gettempdir", no_temp)
+    monkeypatch.setattr(sys, "stderr", None)
+
+    assert app_logging.configure_logging() is None
+
+
+def test_hooks_still_chain_when_logging_breaks(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(sys, "excepthook", lambda *args: calls.append("main"))
+    monkeypatch.setattr(threading, "excepthook", lambda args: calls.append("thread"))
+
+    def broken_log(*args, **kwargs):
+        raise RuntimeError("formatter broke")
+
+    monkeypatch.setattr(app_logging, "log_exception", broken_log)
+    app_logging.install_exception_hooks()
+
+    sys.excepthook(*raise_and_capture())
+    exc_type, exc, tb = raise_and_capture()
+    threading.excepthook(threading.ExceptHookArgs([exc_type, exc, tb, threading.current_thread()]))
+
+    assert calls == ["main", "thread"]
+
