@@ -13,6 +13,7 @@ def quiet_startup(monkeypatch, tmp_path: Path) -> list[str]:
     events: list[str] = []
     monkeypatch.setattr(main_module.app_logging, "configure_logging", lambda: events.append("logging") or tmp_path)
     monkeypatch.setattr(main_module.app_logging, "install_exception_hooks", lambda: events.append("hooks"))
+    monkeypatch.setattr(main_module.screen_utils, "enable_dpi_awareness", lambda: events.append("dpi"))
 
     class FakeApp:
         def __init__(self) -> None:
@@ -69,7 +70,7 @@ def fake_tray(monkeypatch):
 def test_main_sets_up_logging_before_creating_the_ui(quiet_startup: list[str]) -> None:
     main_module.main([])
 
-    assert quiet_startup == ["logging", "hooks", "ui-created", "ui-run"]
+    assert quiet_startup == ["logging", "hooks", "dpi", "ui-created", "ui-run"]
 
 
 def test_self_test_passes_and_skips_the_ui(quiet_startup: list[str], fake_tray) -> None:

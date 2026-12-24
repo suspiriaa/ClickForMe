@@ -13,7 +13,7 @@ import sys
 import threading
 from collections.abc import Sequence
 
-from . import __version__, app_logging, resources, settings, tray
+from . import __version__, app_logging, resources, screen_utils, settings, tray
 
 SELF_TEST_FLAG = "--self-test"
 
@@ -24,6 +24,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = list(sys.argv[1:] if argv is None else argv)
     log_file = app_logging.configure_logging()
     app_logging.install_exception_hooks()
+    screen_utils.enable_dpi_awareness()  # before any window or input library starts
     logger.info(
         "Starting ClickForMe %s (frozen=%s, portable=%s, log=%s)",
         __version__,
