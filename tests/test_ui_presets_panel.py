@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -16,6 +17,8 @@ from clickforme.presets import (
     PresetValidationError,
     make_preset,
 )
+from clickforme.ui_details_panel import build_details_card
+from clickforme.ui_editor_panel import EditorCommands, build_editor_card
 from clickforme.ui_presets_panel import (
     PresetsController,
     PresetsPanel,
@@ -23,7 +26,6 @@ from clickforme.ui_presets_panel import (
     playback_bridge,
 )
 from clickforme.ui_theme import apply_theme
-from clickforme.ui_theme import font as theme_font
 
 
 @pytest.fixture(autouse=True)
@@ -482,29 +484,56 @@ def test_panel_builds_with_every_real_language(tk_root: tk.Tk, language: str) ->
     panel.card.destroy()
 
 
-# The card sits in the right column under the action editor (about 44 average characters wide).
-# Any wider and it widens that column, so the recorded-actions table loses its Delay column at
-# the default 1120 px window. Measured in average characters so the limit follows display scaling.
-MAX_CARD_WIDTH_IN_CHARACTERS = 44
+def _noop() -> None:
+    return None
 
 
-@pytest.mark.parametrize("language", sorted(LOCALE_CATALOGS))
-def test_card_stays_narrower_than_the_action_editor(tk_root: tk.Tk, language: str) -> None:
-    catalog = LOCALE_CATALOGS[language]
-    harness = Harness([preset("Farm")])
-    panel = build_presets_panel(
-        tk_root, translate=lambda key, **kwargs: catalog[key].format(**kwargs), controller=harness.controller
+def _build_right_column(root: tk.Tk, translate: Callable[..., str]) -> tuple[ttk.Frame, PresetsPanel]:
+    """The real right column of the main window: action editor, Recording Details, then the presets card."""
+    column = ttk.Frame(root)
+    column.pack()
+    commands = EditorCommands(update_delay=_noop, delete=_noop, move_up=_noop, move_down=_noop, duplicate=_noop)
+    build_editor_card(column, translate, tk.StringVar(master=column), commands)
+    build_details_card(
+        column,
+        translate,
+        title_var=tk.StringVar(master=column),
+        tags_var=tk.StringVar(master=column),
+        on_apply=_noop,
     )
-    panel.card.pack()
+    panel = build_presets_panel(column, translate=translate, controller=Harness([preset("Farm")]).controller)
+    panel.card.grid(row=2, column=1, sticky="nsew")
+    return column, panel
+
+
+# 1.0 is 72 dpi, how Tk on macOS sizes fonts: text gets smaller there while the theme's pixel
+# paddings stay the same, which broke a limit measured in average characters on the macOS runner.
+TK_SCALINGS = [pytest.param(None, id="native"), pytest.param(1.0, id="72dpi")]
+
+
+@pytest.mark.parametrize("scaling", TK_SCALINGS)
+@pytest.mark.parametrize("language", sorted(LOCALE_CATALOGS))
+def test_card_stays_narrower_than_the_action_editor(tk_root: tk.Tk, language: str, scaling: float | None) -> None:
+    """The card shares the right column with the editor and Recording Details and must never be its widest card.
+
+    A wider card widens that column, so the recorded-actions table loses its Delay column at
+    the default 1120 px window.
+    """
+    if scaling is not None:
+        tk_root.tk.call("tk", "scaling", scaling)
+        apply_theme(tk_root)
+    catalog = LOCALE_CATALOGS[language]
+    column, panel = _build_right_column(tk_root, lambda key, **kwargs: catalog[key].format(**kwargs))
     tk_root.update()
-    average = tkfont.Font(root=tk_root, font=theme_font(10)).measure("0")  # the app's base font
-    assert panel.card.winfo_reqwidth() <= MAX_CARD_WIDTH_IN_CHARACTERS * average, panel.card.winfo_reqwidth()
+    editor, details = (column.grid_slaves(row=row, column=1)[0] for row in (0, 1))
+    widest_other_card = max(editor.winfo_reqwidth(), details.winfo_reqwidth())
+    assert panel.card.winfo_reqwidth() <= widest_other_card, (panel.card.winfo_reqwidth(), widest_other_card)
     for name, button in panel.buttons.items():
         label_width = tkfont.Font(font=ttk.Style(tk_root).lookup(str(button.cget("style")), "font")).measure(
             str(button.cget("text"))
         )
         assert button.winfo_width() >= label_width, (name, button.winfo_width(), label_width)
-    panel.card.destroy()
+    column.destroy()
 
 
 def test_file_dialog_helpers_use_the_preset_extension(monkeypatch: pytest.MonkeyPatch) -> None:
