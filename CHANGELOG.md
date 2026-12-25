@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, adapted to match the current stage of the project.
 
+## [0.2.1] - 2026-12-25
+
+### Added
+
+- `scripts/raw_input_probe.py`, a Windows tool that records what vendor mice with extra buttons send, for attaching to an issue. It never records keyboard input
+- Plural-aware strings: counts pick the right word form in every language, including the three Russian and Polish forms
+
+### Fixed
+
+- Possible crash on macOS 14 and later: the keyboard listener read the keyboard layout off the main thread. ClickForMe now reads it once on the main thread at startup, and `--self-test` checks that the workaround is active. Not yet confirmed on a real Mac
+- "1 monitors detected" and similar singular messages
+- The Button column and other step-table columns are sized to their labels in every language, and the selection label wraps instead of being cut off
+
+### Changed
+
+- pynput is kept below 1.9, the last version range the macOS workaround supports
+- On the GitHub macOS runner, Tk window tests are skipped while a Tcl hang there is investigated, and every test has a 120-second timeout
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
