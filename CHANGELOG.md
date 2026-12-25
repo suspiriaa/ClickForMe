@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, adapted to match the current stage of the project.
 
+## [Unreleased]
+
+### Changed
+
+- The Tk window tests run on the GitHub macOS runner again. They hung there because of a Tk 8.6.16 (aqua) bug: in a process's second Tk interpreter, `update()` never returns for a withdrawn window that holds a canvas with embedded windows. The app uses one interpreter, so users are not affected; the test fixture now keeps its windows shown on macOS
+
 ## [0.2.1] - 2026-12-25
 
 ### Added
