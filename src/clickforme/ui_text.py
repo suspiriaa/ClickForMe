@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 
-from .i18n import TRANSLATIONS
+from .i18n import TRANSLATIONS, translate_from
 from .models import RecordedAction
 
 FALLBACK_LANGUAGE = "en"
@@ -13,11 +13,11 @@ Translate = Callable[..., str]
 
 
 def translate(language: str, key: str, **kwargs) -> str:
-    """Look up ``key`` in ``language``, falling back to English and then to the key itself."""
-    fallback_pack = TRANSLATIONS[FALLBACK_LANGUAGE]
-    language_pack = TRANSLATIONS.get(language, fallback_pack)
-    text = language_pack.get(key, fallback_pack.get(key, key))
-    return text.format(**kwargs) if kwargs else text
+    """Look up ``key`` in ``language``, falling back to English and then to the key itself.
+
+    An integer ``count`` keyword picks the plural form ("1 monitor" / "2 monitors").
+    """
+    return translate_from(TRANSLATIONS, language, key, **kwargs)
 
 
 def format_monitor_summary(monitor_count: int, translate_text: Translate) -> str:

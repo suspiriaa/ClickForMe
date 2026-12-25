@@ -11,6 +11,8 @@ FAKE_TRANSLATIONS = {
         "greeting": "Hello {name}",
         "only_english": "English only",
         "title": "Title",
+        "apples": "{count} apples",
+        "apples#one": "{count} apple",
     },
     "tr": {
         "greeting": "Merhaba {name}",
@@ -67,8 +69,27 @@ def test_translate_returns_key_when_nothing_matches(fake_catalog) -> None:
     assert translate("tr", "missing_key") == "missing_key"
 
 
+def test_translate_picks_the_plural_variant_of_the_catalog(fake_catalog) -> None:
+    assert translate("en", "apples", count=1) == "1 apple"
+    assert translate("en", "apples", count=2) == "2 apples"
+
+
 def test_translate_reads_real_catalog() -> None:
     assert translate("en", "app_title") == "Click For Me"
+
+
+def test_translate_picks_the_plural_form_for_an_integer_count() -> None:
+    assert translate("en", "monitor_all", count=1) == "1 monitor detected"
+    assert translate("en", "monitor_all", count=2) == "2 monitors detected"
+
+
+def test_monitor_summary_uses_russian_plural_forms() -> None:
+    def russian(key: str, **kwargs) -> str:
+        return translate("ru", key, **kwargs)
+
+    assert format_monitor_summary(1, russian) == "Обнаружен 1 монитор"
+    assert format_monitor_summary(3, russian) == "Обнаружено 3 монитора"
+    assert format_monitor_summary(5, russian) == "Обнаружено 5 мониторов"
 
 
 def test_format_monitor_summary_reports_count() -> None:
