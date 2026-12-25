@@ -6,6 +6,10 @@ The format is based on Keep a Changelog, adapted to match the current stage of t
 
 ## [Unreleased]
 
+### Fixed
+
+- The Playback Presets card no longer widens the right-hand column with wider Linux and macOS fonts: its title wraps to the card, its buttons use their natural width, its fields start narrower, and the German title is shorter ("Voreinstellungen")
+
 ### Changed
 
 - The Tk window tests run on the GitHub macOS runner again. They hung there because of a Tk 8.6.16 (aqua) bug: in a process's second Tk interpreter, `update()` never returns for a withdrawn window that holds a canvas with embedded windows. The app uses one interpreter, so users are not affected; the test fixture now keeps its windows shown on macOS
