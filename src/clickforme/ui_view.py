@@ -12,8 +12,10 @@ from .ui_layout import (
     UICallbacks,
     UIWidgets,
     build_main_window,
+    apply_column_widths,
     configure_widget,
     create_ui_variables,
+    fitted_column_widths,
 )
 from .ui_metadata import format_tags
 from .ui_presets_panel import PresetsController
@@ -43,6 +45,9 @@ class MainWindowView:
         self.widgets = UIWidgets()
         self.mode = MODE_READY
         self.recording_title: str | None = None
+        # Widths last fitted to the rows; reapplied only when the rows need others,
+        # so columns the user dragged wider keep their width across refreshes.
+        self.column_widths: tuple[int, ...] | None = None
         apply_theme(root)
         self.logo_image, self.header_logo_image = load_logo_images(root)
 
@@ -68,6 +73,7 @@ class MainWindowView:
         for child in self.root.winfo_children():
             if not isinstance(child, tk.Toplevel):
                 child.destroy()
+        self.column_widths = None
         self.root.title(self.translate("app_title"))
         context = LayoutContext(
             translate=self.translate,
@@ -142,8 +148,13 @@ class MainWindowView:
             return
         for item in tree.get_children():
             tree.delete(item)
-        for action in actions:
-            tree.insert("", "end", values=build_tree_row(action, self.translate))
+        rows = [build_tree_row(action, self.translate) for action in actions]
+        for row in rows:
+            tree.insert("", "end", values=row)
+        widths = fitted_column_widths(tree, self.translate, rows)
+        if widths != self.column_widths:
+            apply_column_widths(tree, widths)
+            self.column_widths = widths
 
     def selected_index(self) -> int | None:
         """Return the 0-based index of the selected row, or None when nothing is selected."""

@@ -1,14 +1,23 @@
 from __future__ import annotations
 
+import random
+
 import pytest
 
 from clickforme.i18n import TRANSLATIONS
 from clickforme.models import RecordedAction
+from clickforme.ui_text import translate
 from clickforme.ui_tree import (
+    CELL_PADDING,
+    MAX_COLUMN_WIDTH,
+    MEASURED_TEXTS_PER_COLUMN,
     TREE_COLUMNS,
     action_index_from_values,
     build_tree_row,
+    fit_column_widths,
     format_action_position,
+    required_widths,
+    sample_rows,
 )
 
 
@@ -78,3 +87,83 @@ def test_build_tree_row_uses_action_label_formatter() -> None:
 @pytest.mark.parametrize(("values", "expected"), [(("3", "left"), 2), ((1,), 0), (("12",), 11)])
 def test_action_index_from_values_converts_step_to_zero_based_index(values: tuple, expected: int) -> None:
     assert action_index_from_values(values) == expected
+
+
+BASE = (70, 110, 165, 210, 100)
+
+
+def test_fit_column_widths_keeps_base_widths_when_everything_fits() -> None:
+    assert fit_column_widths(BASE, (50, 100, 150, 120, 60)) == BASE
+
+
+def test_fit_column_widths_widens_a_column_out_of_the_others_spare_room() -> None:
+    # The first column needs 50 more; the others give in proportion to their spare room (50 and 10).
+    widths = fit_column_widths((100, 100, 100), (150, 50, 90))
+
+    assert widths == (150, 58, 92)
+    assert sum(widths) == 300
+
+
+def test_fit_column_widths_grows_the_table_only_when_the_content_needs_it() -> None:
+    assert fit_column_widths((100, 100), (180, 90)) == (180, 90)
+    assert fit_column_widths((100, 100), (150, 150)) == (150, 150)  # No column has room to give.
+
+
+def test_fit_column_widths_caps_a_single_long_column() -> None:
+    assert fit_column_widths((100, 100), (900, 50), maximum=280) == (280, 50)
+    assert fit_column_widths((100,), (MAX_COLUMN_WIDTH + 50,)) == (MAX_COLUMN_WIDTH,)
+
+
+def test_fit_column_widths_never_cuts_below_the_need_and_keeps_the_total() -> None:
+    generator = random.Random(7)
+    for _ in range(300):
+        count = generator.randint(1, 6)
+        base = tuple(generator.randint(20, 250) for _ in range(count))
+        required = tuple(generator.randint(10, 320) for _ in range(count))
+        needed = [min(need, MAX_COLUMN_WIDTH) for need in required]
+
+        widths = fit_column_widths(base, required)
+
+        assert all(width >= need for width, need in zip(widths, needed)), (base, required, widths)
+        assert sum(widths) == max(sum(base), sum(needed)), (base, required, widths)
+
+
+def test_required_widths_takes_the_wider_of_heading_and_cells_plus_padding() -> None:
+    widths = required_widths(
+        ("Step", "A long heading"),
+        [(1, "x"), (22, "yy")],
+        measure_heading=lambda text: len(text) * 10,
+        measure_cell=lambda text: len(text) * 7,
+    )
+
+    assert widths == (40 + CELL_PADDING, 140 + CELL_PADDING)
+
+
+def test_required_widths_measures_each_distinct_text_once_and_only_the_longest() -> None:
+    measured: list[str] = []
+    rows = [(f"{'w' * length}",) for length in range(1, 41)] * 3
+
+    def measure(text: str) -> int:
+        measured.append(text)
+        return len(text)
+
+    widths = required_widths(("h",), rows, measure_heading=len, measure_cell=measure)
+
+    assert widths == (40 + CELL_PADDING,)
+    assert len(measured) == MEASURED_TEXTS_PER_COLUMN == len(set(measured))
+
+
+@pytest.mark.parametrize("language", sorted(TRANSLATIONS))
+def test_sample_rows_cover_the_longest_labels_in_every_language(language: str) -> None:
+    def tr(key: str, **kwargs) -> str:
+        return translate(language, key, **kwargs)
+
+    rows = sample_rows(tr)
+    buttons = {row[1] for row in rows}
+    monitors = {row[2] for row in rows}
+
+    assert all(len(row) == len(TREE_COLUMNS) for row in rows)
+    assert tr("keyboard_hotkey_format", key_label="Ctrl+Shift+E") in buttons
+    assert tr("keyboard_action_format", key_label="Page Down") in buttons
+    assert tr("scroll_direction_down") in buttons
+    assert monitors == {f"\\\\.\\DISPLAY1 / {tr('monitor_primary')}"}

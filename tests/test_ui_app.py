@@ -6,6 +6,7 @@ import json
 import logging
 import time
 import tkinter as tk
+import tkinter.font as tkfont
 from pathlib import Path
 from tkinter import ttk
 
@@ -23,12 +24,14 @@ from clickforme import (
 )
 from clickforme.presets import make_preset
 from clickforme.models import MonitorInfo, RecordedAction, RecordingMetadata
+from clickforme.mouse_buttons import format_action_label
 from clickforme.serializer import save_recording
 from clickforme.settings import AppSettings
 from clickforme.ui_metadata import format_timestamps
 from clickforme.ui_actions import HOTKEY_BINDINGS
 from clickforme.ui_text import translate
 from clickforme.ui_theme import STATUS_ERROR, STATUS_OK
+from clickforme.ui_tree import CELL_PADDING, MAX_COLUMN_WIDTH
 
 REFRESH_WAIT_MS = ui.REFRESH_INTERVAL_MS * 2
 
@@ -314,6 +317,30 @@ def select_row(app: ui.ClickForMeApp, row: int) -> None:
     tree = app.view.widgets.tree
     tree.selection_set(tree.get_children()[row])
     pump(app)
+
+
+def test_long_labels_in_the_rows_widen_their_column(app) -> None:
+    long_hotkey = make_action(0.5, action_type="key_hotkey", key_name="ctrl+alt+shift+f12")
+    label = format_action_label(long_hotkey, app.tr)
+    cell_font = tkfont.Font(root=app.root, font=ttk.Style(app.root).lookup("Treeview", "font"))
+    tree = app.view.widgets.tree
+    before = int(tree.column("button", "width"))
+
+    app.view.show_actions([long_hotkey])
+
+    width = int(tree.column("button", "width"))
+    assert width > before
+    assert width >= min(cell_font.measure(label) + CELL_PADDING, MAX_COLUMN_WIDTH)
+
+
+def test_refreshing_the_rows_keeps_a_column_the_user_resized(app) -> None:
+    tree = app.view.widgets.tree
+    app.view.show_actions([make_action(0.5)])
+    tree.column("monitor", width=260)  # As if dragged wider by the user.
+
+    app.view.show_actions([make_action(0.5), make_action(1.0, index=1)])
+
+    assert int(tree.column("monitor", "width")) == 260
 
 
 def test_app_starts_ready_with_global_hotkeys(app) -> None:
