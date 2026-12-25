@@ -82,7 +82,8 @@ def platform_hidden_imports() -> list[str]:
     if IS_WINDOWS:
         return ["pynput.keyboard._win32", "pynput.mouse._win32", "pystray._win32"]
     if IS_MACOS:
-        return ["pynput.keyboard._darwin", "pynput.mouse._darwin"]
+        # macos_compat checks pynput._info's version before patching; pynput never imports it.
+        return ["pynput.keyboard._darwin", "pynput.mouse._darwin", "pynput._info"]
     # python-xlib loads its connection and extension modules (RandR, XTest,
     # RECORD) by name, so PyInstaller cannot see them.
     return ["pynput.keyboard._xorg", "pynput.mouse._xorg", *collect_submodules("Xlib")]

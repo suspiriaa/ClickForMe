@@ -36,6 +36,19 @@ macOS asks for them itself; Info.plist has no setting for their wording. After
 granting them, quit and reopen ClickForMe. Because the app has no stable
 signing identity, macOS may ask again after an update.
 
+#### Keyboard listener on macOS 14 and later
+
+pynput 1.7 and 1.8 read the current keyboard layout on their listener thread.
+macOS 14 and later expect that call (the Text Input Sources API) on the main
+thread and may abort the app when it comes from another thread. At startup,
+before any listener starts, `clickforme.macos_compat` reads the layout once on
+the main thread and makes pynput reuse it. The log says
+`pynput macOS keyboard workaround applied`, or `NOT applied` with the reason;
+it is not applied for an unchecked pynput version (outside 1.7 and 1.8), and the
+app then runs with pynput's own behaviour. On macOS, `--self-test` fails with
+`pynput-main-thread` when the workaround is not active. This has not yet been
+confirmed on a real Mac.
+
 Removing these steps takes an Apple Developer Program membership: the app would
 be signed with a Developer ID certificate and notarized with `notarytool`. That
 is not set up.
@@ -233,6 +246,8 @@ packaged apps have no console.
    - runs `--self-test` on the build. A failure stops the release on Windows and
      Linux. On macOS it only adds a warning for now, until a hosted Mac has been
      seen passing it; then set `smoke_required: true` for macOS in the workflow.
+     On macOS the self-test also checks the
+     [keyboard listener workaround](#keyboard-listener-on-macos-14-and-later).
 
    It then creates one **draft** GitHub Release with the three archives and their
    `.sha256` files. It publishes nothing unless all three platforms built.

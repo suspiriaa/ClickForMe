@@ -7,6 +7,7 @@ import pytest
 from clickforme import main as main_module
 from clickforme.models import MonitorInfo
 
+REAL_APPLY_PATCH = main_module.macos_compat.apply_pynput_main_thread_patch
 MONITORS = [MonitorInfo("DISPLAY1", "DISPLAY1 / Primary", 0, 0, 1920, 1080, True)]
 
 
@@ -23,6 +24,10 @@ def quiet_startup(monkeypatch, tmp_path: Path) -> list[str]:
     monkeypatch.setattr(main_module.app_logging, "configure_logging", lambda: events.append("logging") or tmp_path)
     monkeypatch.setattr(main_module.app_logging, "install_exception_hooks", lambda: events.append("hooks"))
     monkeypatch.setattr(main_module.screen_utils, "enable_dpi_awareness", lambda: events.append("dpi"))
+    monkeypatch.setattr(
+        main_module.macos_compat, "apply_pynput_main_thread_patch", lambda: events.append("pynput-patch")
+    )
+    monkeypatch.setattr(main_module.macos_compat, "is_pynput_patch_active", lambda: True)
 
     class FakeApp:
         def __init__(self) -> None:
@@ -81,7 +86,7 @@ def fake_tray(monkeypatch):
 def test_main_sets_up_logging_before_creating_the_ui(quiet_startup: list[str]) -> None:
     main_module.main([])
 
-    assert quiet_startup == ["logging", "hooks", "dpi", "ui-created", "ui-run"]
+    assert quiet_startup == ["logging", "hooks", "dpi", "pynput-patch", "ui-created", "ui-run"]
 
 
 def test_self_test_passes_and_skips_the_ui(quiet_startup: list[str], fake_tray) -> None:
@@ -158,3 +163,34 @@ def test_self_test_fails_when_monitors_cannot_be_listed(quiet_startup, fake_tray
 
     assert exit_info.value.code == 1
 
+
+def test_self_test_requires_the_pynput_workaround_on_macos(quiet_startup, fake_tray, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(main_module.macos_compat, "is_pynput_patch_active", lambda: False)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 1
+
+
+@pytest.mark.parametrize("platform_name", ["win32", "linux"])
+def test_self_test_ignores_the_pynput_workaround_elsewhere(
+    quiet_startup, fake_tray, monkeypatch, platform_name: str
+) -> None:
+    monkeypatch.setattr(sys, "platform", platform_name)
+    monkeypatch.setattr(main_module.macos_compat, "is_pynput_patch_active", lambda: False)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main_module.main([main_module.SELF_TEST_FLAG])
+
+    assert exit_info.value.code == 0
+
+
+def test_main_runs_the_real_pynput_workaround_as_a_no_op_off_macos(quiet_startup, monkeypatch) -> None:
+    monkeypatch.setattr(main_module.macos_compat, "apply_pynput_main_thread_patch", REAL_APPLY_PATCH)
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    main_module.main([])
+
+    assert quiet_startup == ["logging", "hooks", "dpi", "ui-created", "ui-run"]
