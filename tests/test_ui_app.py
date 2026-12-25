@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import time
 import tkinter as tk
 import tkinter.font as tkfont
@@ -34,6 +35,18 @@ from clickforme.ui_theme import STATUS_ERROR, STATUS_OK
 from clickforme.ui_tree import CELL_PADDING, MAX_COLUMN_WIDTH
 
 REFRESH_WAIT_MS = ui.REFRESH_INTERVAL_MS * 2
+
+# Tk 8.6 on macOS: update() never returns for a withdrawn window that holds the main window's
+# scrollable canvas (a canvas with an embedded window) once an earlier Tk interpreter has existed
+# in the process, which is the case for every test after the first. Shown windows are fine, so on
+# macOS the test windows stay shown. The app itself creates one interpreter, so it is not affected.
+WITHDRAW_TEST_WINDOWS = sys.platform != "darwin"
+# Hiding to the tray withdraws the window; the tray is Windows-only in the app (see tray.py).
+needs_withdrawn_window_updates = pytest.mark.skipif(
+    not WITHDRAW_TEST_WINDOWS, reason="Tk on macOS hangs updating a withdrawn main window; no tray there"
+)
+# A shown window: macOS reports one that fills the (small CI) screen as "zoomed".
+SHOWN_STATES = ("normal", "zoomed")
 
 SAVED_PRESETS = (make_preset("Careful", human_enabled=False, random_offset=7.5, loop_enabled=False),)
 
@@ -276,7 +289,8 @@ def make_app(monkeypatch: pytest.MonkeyPatch, capsys, dialogs, settings_store: F
                 application = ui.ClickForMeApp()
         except tk.TclError as exc:
             pytest.skip(f"Tk display unavailable: {exc}")
-        application.root.withdraw()
+        if WITHDRAW_TEST_WINDOWS:
+            application.root.withdraw()
         application.root.update()
         created.append(application)
         return application
@@ -916,7 +930,7 @@ def test_language_change_keeps_unapplied_details(app) -> None:
 
 def test_saved_settings_are_applied_at_startup(make_app, settings_store: FakeSettingsStore) -> None:
     settings_store.initial = AppSettings(
-        language="en", human_enabled=False, random_offset=7.5, loop_enabled=False, window_geometry="1000x700+10+20"
+        language="en", human_enabled=False, random_offset=7.5, loop_enabled=False, window_geometry="900x630+10+20"
     )
 
     app = make_app()
@@ -931,7 +945,8 @@ def test_saved_settings_are_applied_at_startup(make_app, settings_store: FakeSet
     # X11 without a window manager (Xvfb in CI) reports 1x1 until the window is mapped.
     app.root.deiconify()
     pump(app)
-    assert app.root.geometry().startswith("1000x700")
+    # Small enough for a 1024x768 CI screen even after macOS's menu bar and Dock.
+    assert app.root.geometry().startswith("900x630")
     assert settings_store.saved == []
 
 
@@ -1039,6 +1054,7 @@ def test_close_quits_when_minimize_to_tray_is_off(app, settings_store: FakeSetti
         app.root.winfo_exists()
 
 
+@needs_withdrawn_window_updates
 def test_close_hides_to_tray_when_minimize_to_tray_is_on(app) -> None:
     app.root.deiconify()
     app.ui_vars.minimize_to_tray.set(True)
@@ -1061,7 +1077,7 @@ def test_failed_tray_keeps_window_open_and_disables_the_option(app) -> None:
     pump(app)
 
     assert app.closed is False
-    assert app.root.state() == "normal"
+    assert app.root.state() in SHOWN_STATES
     assert app.ui_vars.status.get() == tr("tray_unavailable")
     assert app.view.widgets.tray_checkbox.instate(["disabled"])
 
@@ -1083,7 +1099,7 @@ def test_tray_menu_items_run_on_the_tk_thread(app) -> None:
     tray.click("tray_show")
     app.poll_queues()
     pump(app)
-    assert app.root.state() == "normal"
+    assert app.root.state() in SHOWN_STATES
 
     tray.click("tray_quit")
     app.poll_queues()
@@ -1265,6 +1281,7 @@ def test_real_tour_survives_a_language_change(app, monkeypatch: pytest.MonkeyPat
 # --- Robustness (review follow-ups) --------------------------------------------------------------
 
 
+@needs_withdrawn_window_updates
 def test_poll_loop_survives_a_failing_refresh(app, monkeypatch: pytest.MonkeyPatch) -> None:
     """A hidden window must stay reachable from the tray even after one poll fails."""
     calls = {"count": 0}
@@ -1287,7 +1304,7 @@ def test_poll_loop_survives_a_failing_refresh(app, monkeypatch: pytest.MonkeyPat
     while app.root.state() != "normal" and time.monotonic() < deadline:
         pump(app)
 
-    assert app.root.state() == "normal"
+    assert app.root.state() in SHOWN_STATES
 
 
 def test_close_still_destroys_the_window_when_a_teardown_step_fails(app, caplog) -> None:
@@ -1307,6 +1324,7 @@ def test_close_still_destroys_the_window_when_a_teardown_step_fails(app, caplog)
         app.root.winfo_exists()
 
 
+@needs_withdrawn_window_updates
 def test_error_dialog_brings_back_a_window_hidden_in_the_tray(app, dialogs) -> None:
     app.ui_vars.minimize_to_tray.set(True)
     app.on_window_close()
@@ -1315,7 +1333,7 @@ def test_error_dialog_brings_back_a_window_hidden_in_the_tray(app, dialogs) -> N
     app.toggle_playback()  # tray "Play" with nothing recorded
     pump(app)
 
-    assert app.root.state() == "normal"
+    assert app.root.state() in SHOWN_STATES
     assert dialogs == [(tr("no_recording_title"), tr("no_recording_error"))]
 
 
