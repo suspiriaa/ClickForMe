@@ -152,7 +152,7 @@ STRINGS: dict[str, str] = {
     "onboarding_done": "Verstanden",
     "random_offset_invalid": "Der zufällige Versatz muss eine Zahl zwischen 0 und 50 sein.",
     "btn_kreosus": "Kreosus",
-    "preset_section_title": "Wiedergabe-Voreinstellungen",
+    "preset_section_title": "Voreinstellungen",
     "preset_name_label": "Name der Voreinstellung",
     "btn_preset_save": "Voreinstellung Speichern",
     "btn_preset_apply": "Anwenden",

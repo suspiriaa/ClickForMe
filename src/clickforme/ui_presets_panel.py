@@ -30,6 +30,7 @@ from .presets import (
     make_preset,
     save_presets,
 )
+from .ui_editor_panel import WRAP_MARGIN
 from .ui_metadata import fits_limit
 from .ui_settings import format_random_offset, parse_random_offset
 from .ui_storage import describe_error
@@ -46,9 +47,17 @@ SavePresets = Callable[[Path | None, Iterable[PlaybackPreset]], object]
 ImportFile = Callable[[Path], list[PlaybackPreset]]
 ExportFile = Callable[[Path, Iterable[PlaybackPreset]], object]
 
-FIELD_WIDTH = 28
-# Long section titles ("Предустановки Воспроизведения") wrap instead of widening the card.
-# In average characters of the base font, so the width follows display scaling.
+# Only the button labels set the card's width, so the card never widens the column it shares
+# with the action editor; everything else stretches to the width the column gives it. Fields:
+# FIELD_WIDTH is only their floor, kept small because their text font is larger on macOS.
+# Title: wraps at the card's width (German's one-word title made the card 361 px in Linux's
+# DejaVu Sans). Buttons: neither the theme's 11-character minimum nor its 14-16 px side
+# padding counts, so German's "Importieren... | Exportieren..." row leaves the editor room.
+FIELD_WIDTH = 16
+NATURAL_BUTTON_WIDTH = 0
+BUTTON_SIDE_PADDING = 6
+# The title's wrap width until the card is laid out; from then on it wraps at the card's width.
+# In average characters of the base font, so the first layout follows display scaling.
 TITLE_WRAP_CHARACTERS = 39
 
 
@@ -296,8 +305,12 @@ class PresetsPanel:
         self.name_var = tk.StringVar(master=card, value=controller.draft_name)
 
         title_wrap = TITLE_WRAP_CHARACTERS * tkfont.Font(root=card, font=font(10)).measure("0")
-        self.title_label = ttk.Label(card, style="Section.TLabel", wraplength=title_wrap)
-        self.title_label.grid(row=0, column=0, sticky="w")
+        # A one-character requested width: the title fills the card and wraps at its width.
+        self.title_label = ttk.Label(
+            card, style="Section.TLabel", width=1, wraplength=title_wrap, anchor="w", justify="left"
+        )
+        self.title_label.grid(row=0, column=0, sticky="ew")
+        self.title_label.bind("<Configure>", _wrap_to_width)
         self.preset_choice = ttk.Combobox(card, state="readonly", width=FIELD_WIDTH)
         self.preset_choice.grid(row=1, column=0, sticky="ew", pady=(10, 0))
         self.name_label = ttk.Label(card, background=CARD_BG, foreground=TEXT)
@@ -355,7 +368,14 @@ class PresetsPanel:
         ]
         buttons = {}
         for name, style, command, (row, column), span in specs:
-            button = ttk.Button(grid, style=style, command=command)
+            button = ttk.Button(
+                grid,
+                style=style,
+                command=command,
+                width=NATURAL_BUTTON_WIDTH,
+                # Read once: apply_theme() runs before the window builds its cards.
+                padding=_side_padding(grid, style, BUTTON_SIDE_PADDING),
+            )
             left_gap = 4 if column == 1 else 0
             right_gap = 4 if column == 0 and span == 1 else 0
             button.grid(
@@ -381,6 +401,25 @@ class PresetsPanel:
         # Stop the controller calling into destroyed widgets, unless a newer card took over already.
         if self._controller.listener == self.refresh:
             self._controller.set_listener(None)
+
+
+def _side_padding(widget: tk.Misc, style_name: str, side: int) -> tuple[int, int, int, int]:
+    """``style_name``'s padding with ``side`` px left and right; top and bottom stay as the theme set them.
+
+    Tk fills in a short padding list: top defaults to left, right to left, bottom to top.
+    """
+    padding = widget.tk.splitlist(ttk.Style(widget).lookup(style_name, "padding"))
+    values = [widget.winfo_pixels(str(value)) for value in padding]
+    if not values:
+        return (side, 0, side, 0)
+    top = values[1] if len(values) > 1 else values[0]
+    bottom = values[3] if len(values) > 3 else top
+    return (side, top, side, bottom)
+
+
+def _wrap_to_width(event: tk.Event) -> None:
+    if event.width > WRAP_MARGIN:  # Narrower only before the card is laid out.
+        event.widget.configure(wraplength=event.width - WRAP_MARGIN)
 
 
 _BUTTON_KEYS = {

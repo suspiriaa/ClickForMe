@@ -18,7 +18,7 @@ from clickforme.presets import (
     make_preset,
 )
 from clickforme.ui_details_panel import build_details_card
-from clickforme.ui_editor_panel import EditorCommands, build_editor_card
+from clickforme.ui_editor_panel import WRAP_MARGIN, EditorCommands, build_editor_card
 from clickforme.ui_presets_panel import (
     PresetsController,
     PresetsPanel,
@@ -342,9 +342,16 @@ def tk_root(capsys):
             root = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"Tk display unavailable: {exc}")
+    scaling = root.tk.call("tk", "scaling")
     apply_theme(root)
-    yield root
-    root.destroy()
+    try:
+        yield root
+    finally:
+        # `tk scaling` belongs to the display, which every later Tk() in this process shares.
+        try:
+            root.tk.call("tk", "scaling", scaling)
+        finally:
+            root.destroy()
 
 
 def test_playback_bridge_reads_and_writes_the_window_variables(tk_root: tk.Tk) -> None:
@@ -506,24 +513,41 @@ def _build_right_column(root: tk.Tk, translate: Callable[..., str]) -> tuple[ttk
     return column, panel
 
 
-# 1.0 is 72 dpi, how Tk on macOS sizes fonts: text gets smaller there while the theme's pixel
-# paddings stay the same, which broke a limit measured in average characters on the macOS runner.
-TK_SCALINGS = [pytest.param(None, id="native"), pytest.param(1.0, id="72dpi")]
+def _catalog_translate(language: str, **overrides: str) -> Callable[..., str]:
+    texts = {**LOCALE_CATALOGS[language], **overrides}
+    return lambda key, **kwargs: texts[key].format(**kwargs)
 
 
-@pytest.mark.parametrize("scaling", TK_SCALINGS)
+# Text sizes differ per platform while the theme's paddings are fixed pixels. 1.0 is 72 dpi, how
+# Tk on macOS sizes fonts. macOS also gives entries and comboboxes a larger system text font: at
+# 16 pt, Segoe UI has the 9 px digit that made 28-character fields 301 px wide on the macOS runner.
+TK_ENVIRONMENTS = [
+    pytest.param(None, None, id="native"),
+    pytest.param(1.0, None, id="72dpi"),
+    pytest.param(1.0, 16, id="72dpi-16pt-text"),
+]
+
+
+def _use_environment(root: tk.Tk, scaling: float | None, text_size: int | None) -> None:
+    if scaling is not None:
+        root.tk.call("tk", "scaling", scaling)
+    if text_size is not None:
+        tkfont.nametofont("TkTextFont", root=root).configure(size=text_size)
+    apply_theme(root)
+
+
+@pytest.mark.parametrize(("scaling", "text_size"), TK_ENVIRONMENTS)
 @pytest.mark.parametrize("language", sorted(LOCALE_CATALOGS))
-def test_card_stays_narrower_than_the_action_editor(tk_root: tk.Tk, language: str, scaling: float | None) -> None:
+def test_card_stays_narrower_than_the_action_editor(
+    tk_root: tk.Tk, language: str, scaling: float | None, text_size: int | None
+) -> None:
     """The card shares the right column with the editor and Recording Details and must never be its widest card.
 
     A wider card widens that column, so the recorded-actions table loses its Delay column at
     the default 1120 px window.
     """
-    if scaling is not None:
-        tk_root.tk.call("tk", "scaling", scaling)
-        apply_theme(tk_root)
-    catalog = LOCALE_CATALOGS[language]
-    column, panel = _build_right_column(tk_root, lambda key, **kwargs: catalog[key].format(**kwargs))
+    _use_environment(tk_root, scaling, text_size)
+    column, panel = _build_right_column(tk_root, _catalog_translate(language))
     tk_root.update()
     editor, details = (column.grid_slaves(row=row, column=1)[0] for row in (0, 1))
     widest_other_card = max(editor.winfo_reqwidth(), details.winfo_reqwidth())
@@ -533,6 +557,63 @@ def test_card_stays_narrower_than_the_action_editor(tk_root: tk.Tk, language: st
             str(button.cget("text"))
         )
         assert button.winfo_width() >= label_width, (name, button.winfo_width(), label_width)
+    column.destroy()
+
+
+def test_a_long_title_word_does_not_widen_the_card(tk_root: tk.Tk) -> None:
+    """Tk wraps only at spaces: "Wiedergabe-Voreinstellungen" in Linux's DejaVu Sans made the card 361 px."""
+    widths = []
+    for title in ("Playback Presets", "W" * 80):
+        column, panel = _build_right_column(tk_root, _catalog_translate("en", preset_section_title=title))
+        tk_root.update()
+        widths.append(panel.card.winfo_reqwidth())
+        column.destroy()
+    assert widths[1] == widths[0]
+
+
+def test_title_wraps_at_the_card_width(tk_root: tk.Tk) -> None:
+    column, panel = _build_right_column(tk_root, _catalog_translate("en", preset_section_title="Playback " * 12))
+    tk_root.update()
+    title = panel.title_label
+    line_height = tkfont.Font(root=tk_root, font=ttk.Style(tk_root).lookup("Section.TLabel", "font")).metrics(
+        "linespace"
+    )
+    assert int(title.cget("wraplength")) == title.winfo_width() - WRAP_MARGIN
+    assert title.winfo_height() >= 2 * line_height
+    column.destroy()
+
+
+@pytest.mark.parametrize(
+    ("padding", "expected"),
+    [((14, 10), (6, 10, 6, 10)), ((5,), (6, 5, 6, 5)), ((1, 2, 3), (6, 2, 6, 2)), ((1, 2, 3, 4), (6, 2, 6, 4))],
+)
+def test_side_padding_keeps_the_theme_top_and_bottom(
+    tk_root: tk.Tk, padding: tuple[int, ...], expected: tuple[int, int, int, int]
+) -> None:
+    ttk.Style(tk_root).configure("Probe.TButton", padding=padding)
+    assert ui_presets_panel._side_padding(tk_root, "Probe.TButton", 6) == expected
+
+
+def test_buttons_keep_the_theme_height(tk_root: tk.Tk) -> None:
+    panel = build_presets_panel(tk_root, translate=fake_translate, controller=Harness([preset("Farm")]).controller)
+    panel.card.pack()
+    for name, button in panel.buttons.items():
+        themed = ttk.Button(tk_root, text=str(button.cget("text")), style=str(button.cget("style")))
+        assert button.winfo_reqheight() == themed.winfo_reqheight(), name
+        themed.destroy()
+    panel.card.destroy()
+
+
+@pytest.mark.parametrize("language", sorted(LOCALE_CATALOGS))
+def test_every_title_word_fits_on_a_line(tk_root: tk.Tk, language: str) -> None:
+    """A word wider than the card would be cut off, because the title cannot break it."""
+    column, panel = _build_right_column(tk_root, _catalog_translate(language))
+    tk_root.update()
+    title = panel.title_label
+    assert int(title.cget("wraplength")) == title.winfo_width() - WRAP_MARGIN  # The card's width, not the first guess.
+    title_font = tkfont.Font(root=tk_root, font=ttk.Style(tk_root).lookup("Section.TLabel", "font"))
+    for word in str(title.cget("text")).split():
+        assert title_font.measure(word) <= int(title.cget("wraplength")), (word, title.cget("wraplength"))
     column.destroy()
 
 
