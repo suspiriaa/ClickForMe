@@ -1,7 +1,8 @@
 # Spike: Raw Input for Vendor-Specific Mouse Buttons
 
-Status: research only, no code changes. Roadmap item: *Explore raw input handling
-for vendor-specific mouse buttons.*
+Status: research, plus a diagnostic probe (`scripts/raw_input_probe.py`, see
+[The probe](#the-probe)); the recorder is unchanged. Roadmap item: *Explore raw
+input handling for vendor-specific mouse buttons.*
 
 ## Short answer
 
@@ -112,14 +113,73 @@ If the probe shows it is worth doing:
 - **To check in the probe:** background delivery to a message-only window, and
   behaviour while an elevated window has focus (UIPI).
 
+## The probe
+
+`scripts/raw_input_probe.py` is the "collect data first" step. It needs Windows
+and Python 3.10 or newer, and no other packages, so a user can download that one
+file and run it:
+
+```powershell
+py raw_input_probe.py                      # 30 seconds, writes raw-input-probe.json
+py raw_input_probe.py --seconds 60 --output g502.json
+py raw_input_probe.py --output -           # print the JSON instead
+py raw_input_probe.py --window hidden      # hidden top-level window instead of message-only
+```
+
+While it runs, press each extra mouse button a few times, slowly, and do not
+type. It works in the background, so any window can have focus. Ctrl+C stops it
+early and still saves what was recorded (`stopped_early`, `elapsed`).
+
+**What it records:**
+
+- `devices`: every mouse, plus every other collection on the same device
+  (matched by vendor and product ID). Each entry has the vendor/product ID,
+  interface (`MI_xx`), collection (`Colxx`), usage page and usage. Mice add their
+  button count, sample rate and horizontal-wheel flag. HID entries say whether
+  their reports are `recorded`.
+- `registered`: the usage pages/usages it registered: the generic mouse
+  (0x01/0x02) and each recorded collection's page/usage.
+- `events`, with `t` in seconds from the start:
+  - `mouse`: `button_flags` (`usButtonFlags`) and their names, `raw_buttons`
+    (`ulRawButtons`), `wheel_delta` for wheel events, `injected` (no device
+    handle, as with `SendInput` playback) and `background` (`RIM_INPUTSINK`).
+    An event is kept when it has button flags or when `ulRawButtons` changed,
+    in case a driver reports extra buttons only there.
+  - `hid`: the device index, `report_size` and each report as hex bytes (at
+    most 16 reports per event and 256 bytes per report). A report identical to
+    the previous one from that collection is counted, not repeated.
+- `skipped`: counts of what was left out (`mouse_movement`, `hid_repeated`,
+  `hid_other_device`, `hid_unknown_device`, `over_limit`, `malformed`,
+  `unreadable`). `--max-events` (default 5000) applies per device and kind, so
+  a busy vendor collection cannot crowd out button presses.
+
+**What it leaves out on purpose:**
+
+- It never registers keyboard or keypad collections, so it receives no key
+  presses. A mouse's own keyboard interface is listed but not recorded.
+- On an interface that carries a keyboard, only vendor-defined collections
+  (0xFF00-0xFFFF) are recorded; its Consumer and System Control collections
+  (media and power keys) are not. Logitech mice keep their vendor (HID++)
+  collections on such an interface, which is why vendor pages stay. A mouse
+  button that onboard memory maps to a media key therefore does not show up.
+- HID reports from devices that are not mice (for example a keyboard's vendor
+  collection that shares a usage page with the mouse) are dropped unread and only
+  counted as `hid_other_device`.
+- No pointer movement or positions, no device instance paths or serial numbers,
+  no user or computer names. `system` holds only the Windows version, CPU
+  architecture and Python version.
+
+One caveat remains: a wireless receiver that serves both a mouse and a keyboard
+has one vendor/product ID, so its vendor-defined collections are recorded, and
+on some models they could carry keyboard data. That is why the probe says not to
+type, and why users should read the JSON before attaching it.
+
+**Already answered:** with `RIDEV_INPUTSINK`, both a message-only window and a
+hidden top-level window receive mouse input while another window has focus
+(checked on Windows 11 with injected mouse input; HID reports not yet checked).
+
 ## Proposed next step
 
-Add a standalone `scripts/raw_input_probe.py` that:
-
-1. lists Raw Input devices (VID/PID, usage page/usage), then
-2. logs `WM_INPUT` events for 30 seconds: `usButtonFlags` and `ulRawButtons` for
-   mice, raw report bytes for HID collections.
-
-Then ask users with Logitech, Razer, Corsair or SteelSeries mice to run it
-while pressing their extra buttons and paste the output into an issue. Decide on
-integration once data from three or four devices is in.
+Ask users with Logitech, Razer, Corsair or SteelSeries mice to run
+[the probe](#the-probe) while pressing their extra buttons and attach the JSON
+to an issue. Decide on integration once data from three or four devices is in.
