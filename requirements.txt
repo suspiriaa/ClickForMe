@@ -1,5 +1,5 @@
 pyautogui>=0.9.54
-pynput>=1.7.7
+pynput>=1.7.7,<1.9
 pystray>=0.19.5; sys_platform == 'win32'
 python-xlib>=0.33; sys_platform == 'linux'
 pyobjc-framework-Quartz>=9; sys_platform == 'darwin'
