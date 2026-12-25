@@ -27,7 +27,7 @@ ClickForMe is a lightweight desktop utility for recording and replaying simple c
 
 - Confirm the macOS build on real hardware, including the startup workaround that reads the keyboard layout on the main thread for pynput (see [packaging.md](packaging.md#keyboard-listener-on-macos-14-and-later)), then make its release smoke test blocking
 - Find why the Tk window tests hang on the GitHub macOS runner; they are skipped there for now (see `tests/conftest.py`)
-- Tray icon and drag and drop on macOS and Linux
+- Tray icon and drag and drop on macOS and Linux. On Linux the tray needs AppIndicator through the system's PyGObject, so it belongs in a distribution package (deb, Flatpak or AUR); pystray's dependency-free xorg backend has no menu and stays invisible without an XEmbed tray. Drag and drop needs the native tkdnd extension.
 - Plural-aware strings (English shows "1 monitors detected") and a wider Button column for long labels such as Russian hotkey names
 - Native-speaker review for the Japanese, Chinese, Korean, and Polish translations and for the newer strings in every language
 - Refresh screenshots and demo GIFs for the new UI
