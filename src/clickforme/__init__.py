@@ -9,6 +9,7 @@ __all__ = [
     "i18n",
     "input_backends",
     "locales",
+    "macos_compat",
     "main",
     "models",
     "mouse_buttons",

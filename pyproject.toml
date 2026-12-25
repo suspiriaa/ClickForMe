@@ -14,7 +14,8 @@ authors = [
 ]
 dependencies = [
   "pyautogui>=0.9.54",
-  "pynput>=1.7.7",
+  # macos_compat patches pynput 1.7 and 1.8 only; review it before allowing 1.9.
+  "pynput>=1.7.7,<1.9",
   "pystray>=0.19.5; sys_platform == 'win32'",
   # Monitor detection uses these directly (pynput also needs them).
   "python-xlib>=0.33; sys_platform == 'linux'",
