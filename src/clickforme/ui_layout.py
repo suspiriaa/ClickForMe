@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
-from collections.abc import Callable
+import tkinter.font as tkfont
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from tkinter import ttk
 from typing import NamedTuple
@@ -24,7 +25,7 @@ from .ui_presets_panel import PresetsController, build_presets_panel
 from .ui_settings import DEFAULT_LANGUAGE_OPTION, format_random_offset
 from .ui_state import human_status_key
 from .ui_theme import APP_BG, CARD_BG, HERO_SUBTEXT, HERO_TEXT, MUTED, SOFT_BG, TEXT, font
-from .ui_tree import TREE_COLUMNS
+from .ui_tree import TREE_COLUMNS, fit_column_widths, required_widths, sample_rows
 
 Translate = Callable[..., str]
 
@@ -390,7 +391,8 @@ def _build_action_table(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Treeview:
     tree = ttk.Treeview(tree_frame, columns=columns, show="headings", height=10)
     for column in TREE_COLUMNS:
         tree.heading(column.column_id, text=ctx.translate(column.heading_key))
-        tree.column(column.column_id, width=column.width, anchor="center")
+        tree.column(column.column_id, anchor="center")
+    apply_column_widths(tree, fitted_column_widths(tree, ctx.translate))
     scrollbar = ttk.Scrollbar(tree_frame, orient="vertical", command=tree.yview)
     tree.configure(yscrollcommand=scrollbar.set)
     tree.grid(row=0, column=0, sticky="nsew")
@@ -398,6 +400,28 @@ def _build_action_table(parent: ttk.Frame, ctx: LayoutContext) -> ttk.Treeview:
     tree.bind("<<TreeviewSelect>>", ctx.callbacks.select_tree_row)
     bind_step_shortcuts(tree, ctx.callbacks.editor_commands())
     return tree
+
+
+def fitted_column_widths(
+    tree: ttk.Treeview, translate: Translate, rows: Sequence[Sequence[object]] = ()
+) -> tuple[int, ...]:
+    """Column widths that fit the current language's longest labels and ``rows``, in the table's fonts."""
+    style = ttk.Style(tree)
+    heading_font = tkfont.Font(root=tree, font=style.lookup("Treeview.Heading", "font") or "TkHeadingFont")
+    cell_font = tkfont.Font(root=tree, font=style.lookup("Treeview", "font") or "TkDefaultFont")
+    headings = [translate(column.heading_key) for column in TREE_COLUMNS]
+    required = required_widths(headings, [*sample_rows(translate), *rows], heading_font.measure, cell_font.measure)
+    return fit_column_widths([column.width for column in TREE_COLUMNS], required)
+
+
+def apply_column_widths(tree: ttk.Treeview, widths: Sequence[int]) -> None:
+    """Set the table's column widths.
+
+    The minimum widths stay at ttk's default on purpose: in a window too narrow for
+    every label, all columns shrink a little rather than the last ones sliding out of view.
+    """
+    for column, width in zip(TREE_COLUMNS, widths):
+        tree.column(column.column_id, width=width)
 
 
 class SupportLink(NamedTuple):

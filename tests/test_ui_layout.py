@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import ttk
 
 import pytest
 
 from clickforme import ui_layout
-from clickforme.i18n import LANGUAGE_OPTIONS
+from clickforme.i18n import LANGUAGE_OPTIONS, TRANSLATIONS
 from clickforme.ui_actions import FILE_ACTION_SPECS, PRIMARY_ACTION_SPECS
 from clickforme.presets import PresetLibrary
 from clickforme.settings import RANDOM_OFFSET_MAX, RANDOM_OFFSET_MIN
@@ -23,8 +24,13 @@ from clickforme.ui_layout import (
     create_ui_variables,
     support_links,
 )
+from clickforme.ui_editor_panel import WRAP_MARGIN
+from clickforme.ui_text import translate
 from clickforme.ui_theme import apply_theme
-from clickforme.ui_tree import TREE_COLUMNS
+from clickforme.ui_tree import TREE_COLUMNS, sample_rows
+
+# ttk draws a few pixels of padding inside every cell; text narrower than the column minus this is never cut.
+TTK_CELL_PADDING = 8
 
 
 def echo_translate(key: str, **kwargs) -> str:
@@ -178,7 +184,43 @@ def test_tree_has_translated_headings(built) -> None:
     assert tree["columns"] == tuple(column.column_id for column in TREE_COLUMNS)
     for column in TREE_COLUMNS:
         assert tree.heading(column.column_id, "text") == f"<{column.heading_key}>"
-        assert tree.column(column.column_id, "width") == column.width
+
+
+@pytest.mark.parametrize("language", sorted(TRANSLATIONS))
+def test_tree_columns_fit_their_longest_labels_without_widening_the_table(tk_root, language: str) -> None:
+    def tr(key: str, **kwargs) -> str:
+        return translate(language, key, **kwargs)
+
+    # A tree that is never laid out keeps the widths exactly as fitted (ttk stretches them once shown).
+    tree = ttk.Treeview(tk_root, columns=[column.column_id for column in TREE_COLUMNS], show="headings")
+    ui_layout.apply_column_widths(tree, ui_layout.fitted_column_widths(tree, tr))
+    style = ttk.Style(tk_root)
+    heading_font = tkfont.Font(root=tk_root, font=style.lookup("Treeview.Heading", "font"))
+    cell_font = tkfont.Font(root=tk_root, font=style.lookup("Treeview", "font"))
+    rows = sample_rows(tr)
+    widths = [int(tree.column(column.column_id, "width")) for column in TREE_COLUMNS]
+
+    if sys.platform == "win32":
+        # Measured with the Windows UI fonts: the table asks for no more room than before, so at the
+        # default 1120 px window (where it gets about 690 px) ttk only ever stretches these widths.
+        assert sum(widths) <= sum(column.width for column in TREE_COLUMNS)
+    for position, (column, width) in enumerate(zip(TREE_COLUMNS, widths)):
+        texts = [str(row[position]) for row in rows]
+        widest = max([heading_font.measure(tr(column.heading_key)), *map(cell_font.measure, texts)])
+        assert width >= widest + TTK_CELL_PADDING, (column.column_id, width, widest)
+
+
+def test_selection_label_wraps_inside_the_card_instead_of_widening_it(built) -> None:
+    root, widgets, _variables, _recorder, _toggles = built
+    label = widgets.selection_label
+    label.configure(text="Selected action: #12 | Hotkey: Ctrl+Shift+E | 1920, 1080 | \\\\.\\DISPLAY1 / Primary")
+    root.update_idletasks()
+
+    assert label.winfo_reqwidth() < 60  # The text does not set the card's width.
+
+    label.event_generate("<Configure>", width=300, height=40)
+
+    assert int(label.cget("wraplength")) == 300 - WRAP_MARGIN
 
 
 def test_language_combobox_lists_language_options(built) -> None:

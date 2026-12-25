@@ -13,6 +13,10 @@ Translate = Callable[..., str]
 Command = Callable[[], None]
 
 BUTTON_GAP = (0, 8)
+# Wrap width until the card is laid out; from then on the label wraps at its own width.
+SELECTION_WRAP = 280
+# ttk's label padding (4 px with the bundled themes) plus slack, so a full line is not clipped.
+WRAP_MARGIN = 8
 
 
 @dataclass(frozen=True)
@@ -42,9 +46,20 @@ def build_editor_card(
         anchor="w", pady=(4, 14)
     )
     selection_label = ttk.Label(
-        editor, text=translate("selection_empty"), background=CARD_BG, foreground=TEXT, font=font(10, bold=True)
+        editor,
+        text=translate("selection_empty"),
+        background=CARD_BG,
+        foreground=TEXT,
+        font=font(10, bold=True),
+        # A one-character requested width keeps a long selection from widening the card and
+        # squeezing the table; the label still fills the card and wraps at its width.
+        width=1,
+        wraplength=SELECTION_WRAP,
+        anchor="w",
+        justify="left",
     )
-    selection_label.pack(anchor="w")
+    selection_label.pack(anchor="w", fill="x")
+    selection_label.bind("<Configure>", _wrap_to_width)
 
     form = ttk.Frame(editor, style="Card.TFrame")
     form.pack(fill="x", pady=(16, 0))
@@ -60,6 +75,11 @@ def build_editor_card(
     return EditorWidgets(
         selection_label=selection_label, step_buttons=(update, move_up, move_down, duplicate, delete)
     )
+
+
+def _wrap_to_width(event: tk.Event) -> None:
+    if event.width > WRAP_MARGIN:  # Narrower only before the card is laid out.
+        event.widget.configure(wraplength=event.width - WRAP_MARGIN)
 
 
 def _build_step_buttons(editor: ttk.Frame, translate: Translate, commands: EditorCommands) -> tuple[ttk.Button, ...]:
